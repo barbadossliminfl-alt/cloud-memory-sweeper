@@ -9,16 +9,16 @@ export interface MediaItem {
   modified: number;
   width: number;
   height: number;
-  duration?: number;
+  duration?: number | undefined;
   /** 64-bit perceptual hashes as hex strings (one per sampled frame for video). */
   phash: string[];
   /** Content fingerprint for exact matches. */
   digest: string;
   previewUrl: string;
-  posterUrl?: string;
+  posterUrl?: string | undefined;
   /** Source-specific handle used to read/delete the file. */
-  file?: File;
-  remove?: () => Promise<void>;
+  file?: File | undefined;
+  remove?: (() => Promise<void>) | undefined;
 }
 
 export interface DuplicateGroup {

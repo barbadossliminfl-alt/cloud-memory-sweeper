@@ -8,7 +8,7 @@ function dhashFromSource(src: CanvasImageSource): string {
   ctx.drawImage(src, 0, 0, W, H);
   const d = ctx.getImageData(0, 0, W, H).data;
   const g = new Array(W * H);
-  for (let i = 0; i < W * H; i++) g[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
+  for (let i = 0; i < W * H; i++) g[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114;
   let hex = "";
   for (let y = 0; y < H; y++) {
     let byte = 0;
@@ -48,7 +48,7 @@ export function hashVideo(url: string): Promise<{ phash: string[]; width: number
     const fail = () => resolve({ phash: [], width: 0, height: 0, duration: 0, poster: "" });
     const t = setTimeout(fail, 15000);
     v.onerror = () => { clearTimeout(t); fail(); };
-    v.onloadedmetadata = () => { v.currentTime = v.duration * points[0]; };
+    v.onloadedmetadata = () => { v.currentTime = v.duration * points[0]!; };
     v.onseeked = () => {
       hashes.push(dhashFromSource(v));
       if (hashes.length === 2) {
@@ -58,7 +58,7 @@ export function hashVideo(url: string): Promise<{ phash: string[]; width: number
         c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
         poster = c.toDataURL("image/jpeg", 0.8);
       }
-      if (hashes.length < points.length) v.currentTime = v.duration * points[hashes.length];
+      if (hashes.length < points.length) v.currentTime = v.duration * points[hashes.length]!;
       else {
         clearTimeout(t);
         resolve({ phash: hashes, width: v.videoWidth, height: v.videoHeight, duration: v.duration, poster });

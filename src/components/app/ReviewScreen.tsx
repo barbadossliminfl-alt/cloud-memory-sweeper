@@ -68,7 +68,7 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm">
                   <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{g.exact ? "Exact copies" : "Look-alikes"}</span>
-                  <span className="text-muted-foreground">{g.items.length} files · {g.items[0].kind === "video" ? "Videos" : "Photos"}</span>
+                  <span className="text-muted-foreground">{g.items.length} files · {g.items[0]?.kind === "video" ? "Videos" : "Photos"}</span>
                 </div>
                 <div className="flex gap-2">
                   {allMarked ? (

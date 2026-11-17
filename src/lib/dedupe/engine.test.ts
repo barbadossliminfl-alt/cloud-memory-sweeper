@@ -13,7 +13,7 @@ describe("dedupe engine", () => {
   it("groups exact copies even without a visual hash", () => {
     const g = groupDuplicates([item({ digest: "x", phash: [] }), item({ digest: "x", phash: [] }), item({ phash: ["ffffffffffffffff"] })]);
     expect(g).toHaveLength(1);
-    expect(g[0].exact).toBe(true);
+    expect(g[0]?.exact).toBe(true);
   });
 
   it("groups visually similar photos within 10 bits and separates different ones", () => {
@@ -23,7 +23,7 @@ describe("dedupe engine", () => {
       item({ phash: ["ffffffffffff0000"] }),
     ]);
     expect(g).toHaveLength(1);
-    expect(g[0].items).toHaveLength(2);
+    expect(g[0]?.items).toHaveLength(2);
   });
 
   it("keeps the highest resolution file, then the larger file", () => {

@@ -44,7 +44,7 @@ export function pickBest(items: MediaItem[]): MediaItem {
 /** Groups items into duplicate sets (union-find). Singletons are dropped. */
 export function groupDuplicates(items: MediaItem[]): DuplicateGroup[] {
   const parent = items.map((_, i) => i);
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
   const byDigest = new Map<string, number>();
   items.forEach((it, i) => {
     const j = byDigest.get(it.digest);
@@ -53,7 +53,7 @@ export function groupDuplicates(items: MediaItem[]): DuplicateGroup[] {
   });
   for (let i = 0; i < items.length; i++)
     for (let j = i + 1; j < items.length; j++)
-      if (find(i) !== find(j) && similar(items[i], items[j])) parent[find(i)] = find(j);
+      if (find(i) !== find(j) && similar(items[i]!, items[j]!)) parent[find(i)] = find(j);
 
   const buckets = new Map<number, MediaItem[]>();
   items.forEach((it, i) => {
