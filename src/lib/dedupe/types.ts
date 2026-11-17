@@ -15,6 +15,7 @@ export interface MediaItem {
   /** Content fingerprint for exact matches. */
   digest: string;
   previewUrl: string;
+  posterUrl?: string;
   /** Source-specific handle used to read/delete the file. */
   file?: File;
   remove?: () => Promise<void>;
