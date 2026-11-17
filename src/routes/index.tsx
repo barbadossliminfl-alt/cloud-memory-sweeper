@@ -11,6 +11,9 @@ import { fmtBytes } from "@/components/app/format";
 import { groupDuplicates } from "@/lib/dedupe/engine";
 import { buildDemoLibrary, pickFolder, scanFolders, supportsFolderAccess, type FolderNode } from "@/lib/dedupe/sources";
 import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
+import type { TreeNode } from "@/lib/dedupe/sources";
+import { crawlOneDrive, type OdFolder } from "@/lib/onedrive.functions";
+import { scanOneDrive } from "@/lib/dedupe/onedrive-source";
 import demo1 from "@/assets/demo-1.jpg";
 import demo2 from "@/assets/demo-2.jpg";
 import demo3 from "@/assets/demo-3.jpg";
@@ -35,7 +38,8 @@ type Step = "connect" | "folders" | "scanning" | "review" | "done";
 function Index() {
   const [step, setStep] = useState<Step>("connect");
   const [connected, setConnected] = useState<SourceId[]>([]);
-  const [root, setRoot] = useState<FolderNode | null>(null);
+  const [root, setRoot] = useState<TreeNode | null>(null);
+  const [source, setSource] = useState<SourceId>("icloud");
   const [progress, setProgress] = useState({ done: 0, total: 0, current: "" });
   const [groups, setGroups] = useState<DuplicateGroup[]>([]);
   const [trashName, setTrashName] = useState("the Recycle Bin");
@@ -50,13 +54,29 @@ function Index() {
   };
 
   const pick = async (id: SourceId) => {
-    if (id === "onedrive") { toast("OneDrive is next", { description: "It needs a one-time Microsoft setup before anyone can sign in." }); return; }
+    if (id === "onedrive") {
+      setStep("scanning");
+      setProgress({ done: 0, total: 0, current: "Opening your OneDrive…" });
+      try {
+        const r = await crawlOneDrive();
+        setRoot(r);
+        setSource("onedrive");
+        setConnected((c) => [...new Set([...c, id])]);
+        setTrashName("the OneDrive Recycle Bin");
+        setStep("folders");
+      } catch {
+        toast.error("Couldn't open OneDrive. Please try again.");
+        setStep("connect");
+      }
+      return;
+    }
     if (id === "google") { toast("Google Photos is limited", { description: "Google doesn't let apps scan a whole library or delete photos." }); return; }
     if (!supportsFolderAccess()) { toast.error("Please open Twinly in Microsoft Edge or Chrome on Windows."); return; }
     try {
       toast("Choose your iCloud Photos folder", { description: "Usually Pictures › iCloud Photos › Photos." });
       const r = await pickFolder();
       setRoot(r);
+      setSource("icloud");
       setConnected((c) => [...new Set([...c, id])]);
       setTrashName("iCloud's Recently Deleted");
       setStep("folders");
@@ -65,10 +85,12 @@ function Index() {
     }
   };
 
-  const runScan = async (folders: FolderNode[]) => {
+  const runScan = async (folders: TreeNode[]) => {
     setStep("scanning");
     setProgress({ done: 0, total: 0, current: "" });
-    finish(await scanFolders(folders, onProgress));
+    finish(source === "onedrive"
+      ? await scanOneDrive(folders as OdFolder[], onProgress)
+      : await scanFolders(folders as FolderNode[], onProgress));
   };
 
   const runDemo = async () => {
@@ -97,7 +119,7 @@ function Index() {
       </header>
 
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
-      {step === "folders" && root && <FolderPicker root={root} onScan={runScan} onBack={() => setStep("connect")} />}
+      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} onBack={() => setStep("connect")} />}
       {step === "scanning" && <ScanScreen {...progress} />}
       {step === "review" && <ReviewScreen groups={groups} trashName={trashName} onConfirm={doDelete} onRestart={restart} />}
       {step === "done" && (
