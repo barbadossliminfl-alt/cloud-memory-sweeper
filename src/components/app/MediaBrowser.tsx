@@ -1,21 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Play, Pause, Square, Volume2, VolumeX, Maximize, X, Loader2 } from "lucide-react";
+import { ArrowLeft, Play, Pause, Square, Volume2, VolumeX, Maximize, X, Loader2, Folder } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 
 export interface BrowseItem { id: string; name: string; kind: "image" | "video"; thumb: string; full: string }
+export interface Subfolder { key: string; name: string; count: number }
 
-export function MediaBrowser({ title, load, onBack }: { title: string; load: () => Promise<BrowseItem[]>; onBack: () => void }) {
+export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder }: { title: string; load: () => Promise<BrowseItem[]>; onBack: () => void; subfolders?: Subfolder[]; onOpenSubfolder?: (key: string) => void }) {
   const [items, setItems] = useState<BrowseItem[] | null>(null);
   const [open, setOpen] = useState<BrowseItem | null>(null);
-  useEffect(() => { let live = true; load().then((r) => live && setItems(r)).catch(() => live && setItems([])); return () => { live = false; }; }, [load]);
+  useEffect(() => { let live = true; setItems(null); load().then((r) => live && setItems(r)).catch(() => live && setItems([])); return () => { live = false; }; }, [load]);
 
   return (
     <div className="mx-auto max-w-6xl animate-rise px-6 py-10">
       <button onClick={onBack} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back to folders</button>
       <h2 className="text-3xl font-bold">{title}</h2>
       <p className="mt-1 text-muted-foreground">{items ? `${items.length.toLocaleString()} photos & videos in this folder` : "Loading…"}</p>
+      {!!subfolders?.length && (
+        <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
+          {subfolders.map((f) => (
+            <Button variant="ghost" key={f.key} onClick={() => onOpenSubfolder?.(f.key)} title={`Open ${f.name}`}
+              className="glass h-auto justify-start gap-3 whitespace-normal rounded-xl p-3 text-left transition hover:border-primary">
+              <Folder className="size-5 shrink-0 text-primary" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{f.name}</span>
+                <span className="block text-xs text-muted-foreground">{f.count.toLocaleString()} photos & videos</span>
+              </span>
+            </Button>
+          ))}
+        </div>
+      )}
       {!items ? <Loader2 className="mx-auto mt-16 size-8 animate-spin text-primary" /> : (
         <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
           {items.map((it) => (

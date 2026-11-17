@@ -12,7 +12,8 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse 
   const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
   const [showTree, setShowTree] = useState(false);
   const everything = sel.size === all.length;
-  const [viewing, setViewing] = useState<T | null>(null);
+  const [stack, setStack] = useState<T[]>([]);
+  const viewing = stack[stack.length - 1] ?? null;
   const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
 
   const toggle = (n: TreeNode, on: boolean) => {
@@ -39,8 +40,8 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse 
           </button>
           <Checkbox checked={state} onCheckedChange={(v) => toggle(n, v === true)} />
           {isOpen ? <FolderOpen className="size-4 text-primary" /> : <Folder className="size-4 text-primary" />}
-          {browse && n.count > 0
-            ? <button onClick={() => setViewing(n as T)} className="flex-1 truncate text-left text-sm hover:text-primary hover:underline" title="Open folder">{n.name}</button>
+          {browse && (n.count > 0 || n.children.length > 0)
+            ? <button onClick={() => setStack([n as T])} className="flex-1 truncate text-left text-sm hover:text-primary hover:underline" title="Open folder">{n.name}</button>
             : <span className="flex-1 truncate text-sm">{n.name}</span>}
           <span className="text-xs tabular-nums text-muted-foreground">{n.total.toLocaleString()}</span>
         </div>
@@ -49,7 +50,15 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse 
     );
   };
 
-  if (viewing) return <MediaBrowser title={viewing.name} load={loadViewing} onBack={() => setViewing(null)} />;
+  if (viewing) return (
+    <MediaBrowser
+      title={viewing.name}
+      load={loadViewing}
+      onBack={() => setStack((s) => s.slice(0, -1))}
+      subfolders={viewing.children.map((c) => ({ key: c.path, name: c.name, count: c.total }))}
+      onOpenSubfolder={(key) => { const c = viewing.children.find((x) => x.path === key); if (c) setStack((s) => [...s, c as T]); }}
+    />
+  );
 
   return (
     <div className="mx-auto max-w-2xl animate-rise px-6 py-12">
