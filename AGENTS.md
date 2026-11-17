@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Duplicate detection runs in the browser (src/lib/dedupe): dHash perceptual hashes + partial SHA-256; keeps scans fast and files never leave the PC.
+- Each photo source exposes MediaItem with its own `remove()` so review/delete UI stays source-agnostic.

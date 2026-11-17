@@ -25,7 +25,7 @@ function similar(a: MediaItem, b: MediaItem): boolean {
   return avg <= SIMILAR_THRESHOLD;
 }
 
-const COPY_RE = /(\bcopy\b|\(\d+\)|-\d+$|_\d+$|edited|whatsapp|screenshot)/i;
+const COPY_RE = /((^|[\s_-])copy\b|\(\d+\)|[-_]\d+$|edited|whatsapp|screenshot)/i;
 
 /** Score used to pick the file to keep: resolution first, then file size, then cleaner name, then oldest. */
 export function pickBest(items: MediaItem[]): MediaItem {

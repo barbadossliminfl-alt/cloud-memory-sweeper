@@ -32,6 +32,7 @@ describe("dedupe engine", () => {
   });
 
   it("prefers the original over a '(1)' copy when otherwise equal", () => {
+    expect(pickBest([item({ id: "c", name: "IMG_copy.jpg", modified: 0 }), item({ id: "o", name: "IMG.jpg", modified: 9 })]).id).toBe("o");
     expect(pickBest([item({ id: "c", name: "IMG (1).jpg" }), item({ id: "o", name: "IMG.jpg" })]).id).toBe("o");
   });
 });
