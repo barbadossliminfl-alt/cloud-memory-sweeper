@@ -1,0 +1,9 @@
+{
+  "name": "Twinly — Duplicate Photo Cleaner",
+  "short_name": "Twinly",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#14181f",
+  "theme_color": "#14181f",
+  "icons": [{ "src": "/favicon.ico", "sizes": "64x64", "type": "image/x-icon" }]
+}
