@@ -131,7 +131,7 @@ function Index() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <button onClick={restart} className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-4" /></span>
-          <span className="font-display text-lg font-semibold">Twinly</span>
+          <span className="font-display text-lg font-semibold">Cloud Breeze</span>
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
