@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, Settings, ExternalLink, LogOut } from "lucide-react";
+import { CheckCircle2, Copy, Settings, ExternalLink, LogOut, Minus, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -67,6 +67,21 @@ function Index() {
   const [needAllow, setNeedAllow] = useState(false);
   // OneDrive folder list kept for the whole session so it is read only once.
   const [odTree, setOdTree] = useState<OdFolder | null>(null);
+  // Window-style controls: minimize collapses the app to a bar; enlarge toggles full screen.
+  const [minimized, setMinimized] = useState(false);
+  const [full, setFull] = useState(false);
+
+  useEffect(() => {
+    const onFs = () => setFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
+  const closeWindow = () => {
+    window.close();
+    // Browsers only close windows the app itself opened; otherwise guide the user.
+    setTimeout(() => toast("You can close this tab now.", { description: "Your browser doesn't let apps close windows they didn't open." }), 300);
+  };
 
   const showOdTree = (t: OdFolder) => {
     setRoot(t);
@@ -240,9 +255,36 @@ function Index() {
     toast.success("Logged out of OneDrive.");
   };
 
+  if (minimized) {
+    return (
+      <main className="flex min-h-screen items-start justify-center pt-6">
+        <div className="glass flex items-center gap-3 rounded-full px-5 py-2.5">
+          <span className="grid size-7 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-3.5" /></span>
+          <span className="font-display text-sm font-semibold">Cloud Breeze</span>
+          <Button variant="ghost" size="sm" className="rounded-full" onClick={() => setMinimized(false)}>Restore</Button>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon" aria-label="Minimize window" title="Minimize" className="size-8 rounded-full text-muted-foreground" onClick={() => setMinimized(true)}>
+            <Minus className="size-4" />
+          </Button>
+          <Button
+            variant="ghost" size="icon" aria-label={full ? "Restore window" : "Enlarge window"} title={full ? "Restore" : "Enlarge"}
+            className="size-8 rounded-full text-muted-foreground"
+            onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())}
+          >
+            <Square className="size-3.5" />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Close window" title="Close" className="size-8 rounded-full text-muted-foreground hover:text-destructive" onClick={closeWindow}>
+            <X className="size-4" />
+          </Button>
+        </div>
         <button onClick={() => { setGroups([]); setStep("connect"); }} className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-4" /></span>
           <span className="font-display text-lg font-semibold">Cloud Breeze</span>
