@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
+- Load the OneDrive popup helper only inside createClientOnlyFn via dynamic import; its browser-only module must not enter SSR imports.
 - Duplicate detection runs in the browser (src/lib/dedupe): dHash perceptual hashes + partial SHA-256; keeps scans fast and files never leave the PC.
 - Each photo source exposes MediaItem with its own `remove()` so review/delete UI stays source-agnostic.
 - OneDrive is per user: visitors sign in with Microsoft (Cloud auth), then grant OneDrive via the App User Connector; encrypted keys live in app_user_connections and all Graph calls go through src/lib/onedrive.server.ts with the user id. Thumbnails are proxied same-origin and authorized by the session token.

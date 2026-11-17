@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { createClientOnlyFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Copy, Settings, ExternalLink, LogOut } from "lucide-react";
@@ -22,7 +23,6 @@ import type { TreeNode } from "@/lib/dedupe/sources";
 import { crawlOneDrive, type OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive } from "@/lib/dedupe/onedrive-source";
 import { oneDriveStatus, disconnectOneDrive } from "@/lib/onedrive-auth.functions";
-import { connectOneDriveWithPopup } from "@/lib/onedrive-connect.client";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import demo1 from "@/assets/demo-1.jpg";
@@ -45,6 +45,11 @@ export const Route = createFileRoute("/")({
 });
 
 type Step = "connect" | "folders" | "scanning" | "review" | "done";
+
+const connectOneDriveWithPopup = createClientOnlyFn(async () => {
+  const { connectOneDriveWithPopup: connect } = await import("@/lib/onedrive-connect.client");
+  return connect();
+});
 
 function Index() {
   const [step, setStep] = useState<Step>("connect");
