@@ -1,15 +1,18 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { MediaBrowser, type BrowseItem } from "./MediaBrowser";
 import { ChevronRight, Folder, FolderOpen, ScanSearch, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { flattenTree as flatten, type TreeNode } from "@/lib/dedupe/sources";
 import { cn } from "@/lib/utils";
 
-export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, sourceName }: { root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string }) {
+export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse }: { root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string; browse?: (n: T) => Promise<BrowseItem[]> }) {
   const all = useMemo(() => flatten(root), [root]);
   const [sel, setSel] = useState<Set<string>>(() => new Set(all.map((n) => n.path)));
   const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
   const everything = sel.size === all.length;
+  const [viewing, setViewing] = useState<T | null>(null);
+  const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
 
   const toggle = (n: TreeNode, on: boolean) => {
     const next = new Set(sel);
@@ -35,7 +38,9 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, sourceN
           </button>
           <Checkbox checked={state} onCheckedChange={(v) => toggle(n, v === true)} />
           {isOpen ? <FolderOpen className="size-4 text-primary" /> : <Folder className="size-4 text-primary" />}
-          <span className="flex-1 truncate text-sm">{n.name}</span>
+          {browse && n.count > 0
+            ? <button onClick={() => setViewing(n as T)} className="flex-1 truncate text-left text-sm hover:text-primary hover:underline" title="Open folder">{n.name}</button>
+            : <span className="flex-1 truncate text-sm">{n.name}</span>}
           <span className="text-xs tabular-nums text-muted-foreground">{n.total.toLocaleString()}</span>
         </div>
         {isOpen && n.children.map((c) => <Row key={c.path} n={c} depth={depth + 1} />)}
@@ -43,11 +48,13 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, sourceN
     );
   };
 
+  if (viewing) return <MediaBrowser title={viewing.name} load={loadViewing} onBack={() => setViewing(null)} />;
+
   return (
     <div className="mx-auto max-w-2xl animate-rise px-6 py-12">
       <button onClick={onBack} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
       <h2 className="text-3xl font-bold">Crowded in here! Let's make some room.</h2>
-      <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders.</p>
+      <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders. Click a folder name to see what's inside.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
         {[{ k: true, t: "Entire library", d: `${root.total.toLocaleString()} photos & videos` }, { k: false, t: "Choose folders", d: "Pick from the list below" }].map((o) => (

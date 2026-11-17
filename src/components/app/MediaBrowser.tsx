@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Play, Pause, Square, Volume2, VolumeX, Maximize, X, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+
+export interface BrowseItem { id: string; name: string; kind: "image" | "video"; thumb: string; full: string }
+
+export function MediaBrowser({ title, load, onBack }: { title: string; load: () => Promise<BrowseItem[]>; onBack: () => void }) {
+  const [items, setItems] = useState<BrowseItem[] | null>(null);
+  const [open, setOpen] = useState<BrowseItem | null>(null);
+  useEffect(() => { let live = true; load().then((r) => live && setItems(r)).catch(() => live && setItems([])); return () => { live = false; }; }, [load]);
+
+  return (
+    <div className="mx-auto max-w-6xl animate-rise px-6 py-10">
+      <button onClick={onBack} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back to folders</button>
+      <h2 className="text-3xl font-bold">{title}</h2>
+      <p className="mt-1 text-muted-foreground">{items ? `${items.length.toLocaleString()} photos & videos in this folder` : "Loading…"}</p>
+      {!items ? <Loader2 className="mx-auto mt-16 size-8 animate-spin text-primary" /> : (
+        <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
+          {items.map((it) => (
+            <button key={it.id} onClick={() => setOpen(it)} title={it.name} className="group relative aspect-square overflow-hidden rounded-xl bg-muted ring-primary transition hover:ring-2">
+              <img src={it.thumb} alt={it.name} loading="lazy" className="size-full object-cover transition group-hover:scale-105" />
+              {it.kind === "video" && (
+                <span className="absolute inset-0 grid place-items-center">
+                  <span className="grid size-11 place-items-center rounded-full bg-background/70 backdrop-blur"><Play className="ml-0.5 size-5 fill-foreground" /></span>
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {open && <Viewer item={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function Viewer({ item, onClose }: { item: BrowseItem; onClose: () => void }) {
+  const [pos, setPos] = useState(() => ({ x: Math.max(16, window.innerWidth / 2 - 380), y: Math.max(16, window.innerHeight / 2 - 280) }));
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const move = (e: PointerEvent) => drag.current && setPos({ x: e.clientX - drag.current.dx, y: Math.max(0, e.clientY - drag.current.dy) });
+    const up = () => (drag.current = null);
+    addEventListener("keydown", key); addEventListener("pointermove", move); addEventListener("pointerup", up);
+    return () => { removeEventListener("keydown", key); removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-background/70 backdrop-blur-sm" onClick={onClose}>
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ left: pos.x, top: pos.y, resize: "both", width: Math.min(760, innerWidth - 32), height: Math.min(560, innerHeight - 32) }}
+        className="absolute flex min-h-[220px] min-w-[280px] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl"
+      >
+        <div
+          className="flex cursor-move select-none items-center gap-2 border-b px-4 py-2"
+          onPointerDown={(e) => (drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y })}
+        >
+          <span className="flex-1 truncate text-sm font-medium">{item.name}</span>
+          <Button variant="ghost" size="icon" className="size-8" onClick={onClose} aria-label="Close"><X className="size-4" /></Button>
+        </div>
+        <div className="relative min-h-0 flex-1 bg-background">
+          {item.kind === "image"
+            ? <img src={item.full} alt={item.name} className="size-full object-contain" />
+            : <VideoPlayer src={item.full} poster={item.thumb} />}
+        </div>
+        <span className="pointer-events-none absolute bottom-1 right-1 text-[10px] text-muted-foreground">⇲</span>
+      </div>
+    </div>
+  );
+}
+
+const fmt = (s: number) => (isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
+
+function VideoPlayer({ src, poster }: { src: string; poster: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const v = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(0);
+  const [vol, setVol] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [err, setErr] = useState(false);
+  const toggle = () => { const el = v.current!; if (el.paused) void el.play(); else el.pause(); };
+  const stop = () => { const el = v.current!; el.pause(); el.currentTime = 0; };
+
+  return (
+    <div ref={box} className="flex size-full flex-col bg-background">
+      <video
+        ref={v} src={src} poster={poster} playsInline onClick={toggle}
+        className="min-h-0 flex-1 object-contain"
+        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+        onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
+        onError={() => setErr(true)}
+      />
+      {err && <p className="px-4 py-1 text-center text-xs text-destructive">This video couldn't be played in the browser.</p>}
+      <div className="flex items-center gap-2 border-t bg-card px-3 py-2">
+        <Button variant="ghost" size="icon" className="size-8" onClick={toggle} aria-label={playing ? "Pause" : "Play"}>{playing ? <Pause className="size-4" /> : <Play className="size-4" />}</Button>
+        <Button variant="ghost" size="icon" className="size-8" onClick={stop} aria-label="Stop"><Square className="size-4" /></Button>
+        <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{fmt(t)}</span>
+        <Slider aria-label="Progress" className="flex-1" min={0} max={dur || 1} step={0.1} value={[t]} onValueChange={([x]) => { v.current!.currentTime = x!; setT(x!); }} />
+        <span className="w-10 text-xs tabular-nums text-muted-foreground">{fmt(dur)}</span>
+        <Button variant="ghost" size="icon" className="size-8" aria-label={muted ? "Unmute" : "Mute"} onClick={() => { v.current!.muted = !muted; setMuted(!muted); }}>
+          {muted || vol === 0 ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+        </Button>
+        <Slider aria-label="Volume" className="w-20" min={0} max={1} step={0.05} value={[muted ? 0 : vol]} onValueChange={([x]) => { v.current!.volume = x!; v.current!.muted = false; setMuted(false); setVol(x!); }} />
+        <Button variant="ghost" size="icon" className="size-8" aria-label="Full screen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : box.current?.requestFullscreen())}><Maximize className="size-4" /></Button>
+      </div>
+    </div>
+  );
+}
