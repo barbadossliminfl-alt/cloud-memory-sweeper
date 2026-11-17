@@ -1,0 +1,74 @@
+import { useMemo, useState } from "react";
+import { ChevronRight, Folder, FolderOpen, ScanSearch, ArrowLeft } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { flatten, type FolderNode } from "@/lib/dedupe/sources";
+import { cn } from "@/lib/utils";
+
+export function FolderPicker({ root, onScan, onBack }: { root: FolderNode; onScan: (f: FolderNode[]) => void; onBack: () => void }) {
+  const all = useMemo(() => flatten(root), [root]);
+  const [sel, setSel] = useState<Set<string>>(() => new Set(all.map((n) => n.path)));
+  const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
+  const everything = sel.size === all.length;
+
+  const toggle = (n: FolderNode, on: boolean) => {
+    const next = new Set(sel);
+    flatten(n).forEach((c) => (on ? next.add(c.path) : next.delete(c.path)));
+    setSel(next);
+  };
+  const chosen = all.filter((n) => sel.has(n.path));
+  const fileCount = chosen.reduce((s, n) => s + n.files.length, 0);
+
+  const Row = ({ n, depth }: { n: FolderNode; depth: number }) => {
+    const isOpen = open.has(n.path);
+    const sub = flatten(n);
+    const state = sub.every((c) => sel.has(c.path)) ? true : sub.some((c) => sel.has(c.path)) ? "indeterminate" : false;
+    return (
+      <>
+        <div className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-accent/60" style={{ paddingLeft: 8 + depth * 22 }}>
+          <button
+            className={cn("grid size-5 place-items-center text-muted-foreground transition-transform", !n.children.length && "invisible", isOpen && "rotate-90")}
+            onClick={() => { const o = new Set(open); if (isOpen) o.delete(n.path); else o.add(n.path); setOpen(o); }}
+            aria-label="Expand folder"
+          >
+            <ChevronRight className="size-4" />
+          </button>
+          <Checkbox checked={state} onCheckedChange={(v) => toggle(n, v === true)} />
+          {isOpen ? <FolderOpen className="size-4 text-primary" /> : <Folder className="size-4 text-primary" />}
+          <span className="flex-1 truncate text-sm">{n.name}</span>
+          <span className="text-xs tabular-nums text-muted-foreground">{n.total.toLocaleString()}</span>
+        </div>
+        {isOpen && n.children.map((c) => <Row key={c.path} n={c} depth={depth + 1} />)}
+      </>
+    );
+  };
+
+  return (
+    <div className="mx-auto max-w-2xl animate-rise px-6 py-12">
+      <button onClick={onBack} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
+      <h2 className="text-3xl font-bold">What should we scan?</h2>
+      <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders.</p>
+
+      <div className="mt-6 grid grid-cols-2 gap-3">
+        {[{ k: true, t: "Entire library", d: `${root.total.toLocaleString()} photos & videos` }, { k: false, t: "Choose folders", d: "Pick from the list below" }].map((o) => (
+          <button
+            key={o.t}
+            onClick={() => (o.k ? toggle(root, true) : setSel(new Set()))}
+            className={cn("glass rounded-xl p-4 text-left transition-all", everything === o.k && "border-primary ring-1 ring-primary")}
+          >
+            <div className="font-semibold">{o.t}</div>
+            <div className="text-xs text-muted-foreground">{o.d}</div>
+          </button>
+        ))}
+      </div>
+
+      <div className="glass mt-4 max-h-[46vh] overflow-y-auto rounded-2xl p-2">
+        <Row n={root} depth={0} />
+      </div>
+
+      <Button variant="hero" size="xl" className="mt-6 w-full" disabled={!fileCount} onClick={() => onScan(chosen)}>
+        <ScanSearch className="size-5" /> Find duplicates in {fileCount.toLocaleString()} files
+      </Button>
+    </div>
+  );
+}
