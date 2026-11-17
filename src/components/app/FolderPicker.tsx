@@ -2,24 +2,24 @@ import { useMemo, useState } from "react";
 import { ChevronRight, Folder, FolderOpen, ScanSearch, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { flatten, type FolderNode } from "@/lib/dedupe/sources";
+import { flattenTree as flatten, type TreeNode } from "@/lib/dedupe/sources";
 import { cn } from "@/lib/utils";
 
-export function FolderPicker({ root, onScan, onBack }: { root: FolderNode; onScan: (f: FolderNode[]) => void; onBack: () => void }) {
+export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, sourceName }: { root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string }) {
   const all = useMemo(() => flatten(root), [root]);
   const [sel, setSel] = useState<Set<string>>(() => new Set(all.map((n) => n.path)));
   const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
   const everything = sel.size === all.length;
 
-  const toggle = (n: FolderNode, on: boolean) => {
+  const toggle = (n: TreeNode, on: boolean) => {
     const next = new Set(sel);
     flatten(n).forEach((c) => (on ? next.add(c.path) : next.delete(c.path)));
     setSel(next);
   };
   const chosen = all.filter((n) => sel.has(n.path));
-  const fileCount = chosen.reduce((s, n) => s + n.files.length, 0);
+  const fileCount = chosen.reduce((s, n) => s + n.count, 0);
 
-  const Row = ({ n, depth }: { n: FolderNode; depth: number }) => {
+  const Row = ({ n, depth }: { n: TreeNode; depth: number }) => {
     const isOpen = open.has(n.path);
     const sub = flatten(n);
     const state = sub.every((c) => sel.has(c.path)) ? true : sub.some((c) => sel.has(c.path)) ? "indeterminate" : false;
@@ -46,7 +46,7 @@ export function FolderPicker({ root, onScan, onBack }: { root: FolderNode; onSca
   return (
     <div className="mx-auto max-w-2xl animate-rise px-6 py-12">
       <button onClick={onBack} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
-      <h2 className="text-3xl font-bold">What should we scan?</h2>
+      <h2 className="text-3xl font-bold">What should we scan in {sourceName}?</h2>
       <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">

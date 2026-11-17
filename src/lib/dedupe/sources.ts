@@ -4,12 +4,23 @@ import type { MediaItem } from "./types";
 const IMG = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|tiff?)$/i;
 const VID = /\.(mp4|mov|m4v|avi|mkv|webm|wmv|3gp)$/i;
 
-export interface FolderNode {
+export interface TreeNode {
   path: string;
   name: string;
+  children: TreeNode[];
+  count: number;
+  total: number;
+}
+
+export function flattenTree<T extends TreeNode>(n: T): T[] {
+  return [n, ...(n.children as T[]).flatMap((c) => flattenTree(c))];
+}
+
+export interface FolderNode extends TreeNode {
   handle: FileSystemDirectoryHandle;
   children: FolderNode[];
   files: { handle: FileSystemFileHandle; dir: FileSystemDirectoryHandle }[];
+  count: number;
   total: number;
 }
 
@@ -23,7 +34,7 @@ export async function pickFolder(): Promise<FolderNode> {
 }
 
 async function walk(dir: FileSystemDirectoryHandle, path: string): Promise<FolderNode> {
-  const node: FolderNode = { path, name: dir.name, handle: dir, children: [], files: [], total: 0 };
+  const node: FolderNode = { path, name: dir.name, handle: dir, children: [], files: [], count: 0, total: 0 };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   for await (const entry of (dir as any).values()) {
     if (entry.kind === "directory") {
@@ -34,6 +45,7 @@ async function walk(dir: FileSystemDirectoryHandle, path: string): Promise<Folde
     }
   }
   node.children.sort((a, b) => a.name.localeCompare(b.name));
+  node.count = node.files.length;
   node.total = node.files.length + node.children.reduce((s, c) => s + c.total, 0);
   return node;
 }
