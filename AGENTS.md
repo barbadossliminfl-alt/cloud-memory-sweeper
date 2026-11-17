@@ -36,3 +36,4 @@ use the editor.
 - OneDrive is per user: visitors sign in with Microsoft (Cloud auth), then grant OneDrive via the App User Connector; encrypted keys live in app_user_connections and all Graph calls go through src/lib/onedrive.server.ts with the user id. Thumbnails are proxied same-origin and authorized by the session token.
 - OneDrive folder tree is loaded via Graph drive delta, one page per server call looped from the browser; avoids per-folder crawls that hang on large drives and hit Worker request limits.
 - Keep each service's populated tree and pending load in the window-local library-session hook; service switching reuses data without persisting private account contents across launches.
+- Portal media viewer windows to document.body so animated or transformed gallery containers cannot displace the fixed player outside the viewport.
