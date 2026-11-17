@@ -146,7 +146,7 @@ function Index() {
             {connected.includes("onedrive") && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={logoutOneDrive}>
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={logoutOneDrive}>
                   <LogOut className="size-4" /> Log out of OneDrive
                 </DropdownMenuItem>
               </>
