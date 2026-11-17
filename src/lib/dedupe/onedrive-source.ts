@@ -44,15 +44,17 @@ export async function scanOneDrive(
 
 /** Reads the whole drive page by page (a few large batches), reporting how many photos/videos were found. */
 export async function loadOneDriveTree(onFound: (found: number) => void): Promise<OdFolder> {
-  const folders: OdDeltaFolder[] = [];
-  const items: OdDeltaPage["items"] = [];
+  // Microsoft may list the same file more than once while paging; keep one entry per id (latest wins).
+  const folders = new Map<string, OdDeltaFolder>();
+  const items = new Map<string, OdDeltaPage["items"][number]>();
   let cursor: string | null = null;
   do {
     const page: OdDeltaPage = await oneDriveDeltaPage({ data: { cursor } });
-    folders.push(...page.folders);
-    items.push(...page.items);
-    onFound(items.length);
+    for (const id of page.removed) { items.delete(id); folders.delete(id); }
+    for (const f of page.folders) { folders.set(f.id, f); items.delete(f.id); }
+    for (const it of page.items) items.set(it.id, it);
+    onFound(items.size);
     cursor = page.next;
   } while (cursor);
-  return buildOneDriveTree(folders, items);
+  return buildOneDriveTree([...folders.values()], [...items.values()]);
 }

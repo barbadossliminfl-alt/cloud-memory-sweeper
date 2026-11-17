@@ -24,7 +24,7 @@ export interface OdFolder {
   total: number;
 }
 
-const IMG = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|tiff?)$/i;
+const IMG = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|tiff?|dng|raw|cr2|nef|arw)$/i;
 const VID = /\.(mp4|mov|m4v|avi|mkv|webm|wmv|3gp)$/i;
 const SELECT = "id,name,size,lastModifiedDateTime,folder,file,image,photo,video,@microsoft.graph.downloadUrl";
 
@@ -39,9 +39,9 @@ interface GraphItem {
 
 function toItem(g: GraphItem): OdItem | null {
   if (!g.file) return null;
-  const mime = g.file.mimeType ?? "";
-  const isVid = mime.startsWith("video/") || VID.test(g.name);
-  const isImg = mime.startsWith("image/") || IMG.test(g.name);
+  // Only real photo/video files by extension (mime types alone also match icons, SVGs, PSDs…).
+  const isVid = VID.test(g.name);
+  const isImg = !isVid && IMG.test(g.name);
   if (!isVid && !isImg) return null;
   const h = g.file.hashes;
   return {
@@ -56,7 +56,7 @@ function toItem(g: GraphItem): OdItem | null {
 }
 
 export interface OdDeltaFolder { id: string; name: string; parentId: string | null; root: boolean }
-export interface OdDeltaPage { folders: OdDeltaFolder[]; items: (OdItem & { parentId: string })[]; next: string | null }
+export interface OdDeltaPage { folders: OdDeltaFolder[]; items: (OdItem & { parentId: string })[]; removed: string[]; next: string | null }
 
 const FIRST_PAGE = `/me/drive/root/delta?$top=999&$select=${SELECT},parentReference,root,deleted`;
 const CURSOR = /^\/(me\/drive|drives\/[\w!.-]+)\/(root|items\/[\w!.-]+)\/delta\?/;
@@ -77,14 +77,15 @@ export const oneDriveDeltaPage = createServerFn({ method: "POST" })
     const page: { value: DeltaItem[]; "@odata.nextLink"?: string } = await graphJson(context.userId, data.cursor ?? FIRST_PAGE);
     const folders: OdDeltaFolder[] = [];
     const items: (OdItem & { parentId: string })[] = [];
+    const removed: string[] = [];
     for (const g of page.value) {
-      if (g.deleted) continue;
+      if (g.deleted) { removed.push(g.id); continue; }
       const parentId = g.parentReference?.id ?? null;
       if (g.folder || g.root) folders.push({ id: g.id, name: g.name, parentId, root: !!g.root });
-      else if (parentId) { const it = toItem(g); if (it) items.push({ ...it, parentId }); }
+      else { const it = parentId ? toItem(g) : null; if (it) items.push({ ...it, parentId: parentId! }); else removed.push(g.id); }
     }
     const link = page["@odata.nextLink"];
-    return { folders, items, next: link ? link.replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : null };
+    return { folders, items, removed, next: link ? link.replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : null };
   });
 
 /** Moves files to the OneDrive Recycle Bin (Graph DELETE is a soft delete). */
