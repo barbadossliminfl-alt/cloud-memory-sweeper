@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 export type SourceId = "onedrive" | "icloud" | "google";
 
 const SOURCES: { id: SourceId; name: string; icon: typeof Cloud; blurb: string; status: "ready" | "setup" | "limited" }[] = [
-  { id: "icloud", name: "iCloud Photos", icon: Apple, blurb: "Scans your iCloud Photos folder from iCloud for Windows. Deleted files go to iCloud's Recently Deleted.", status: "ready" },
+  { id: "icloud", name: "iCloud Photos", icon: Apple, blurb: "Only the best deserves your iCloud space.", status: "ready" },
   { id: "onedrive", name: "OneDrive", icon: Cloud, blurb: "You only get One Drive.  Make sure it's not messy, yeah?", status: "ready" },
   { id: "google", name: "Google Photos", icon: Images, blurb: "Google only lets apps see photos you pick by hand, and never lets them delete.", status: "limited" },
 ];
