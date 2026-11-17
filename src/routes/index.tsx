@@ -23,6 +23,7 @@ import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
 import { removeFromTree } from "@/lib/dedupe/onedrive-tree";
+import { useLibrarySessions } from "@/hooks/use-library-sessions";
 import { oneDriveStatus, disconnectOneDrive } from "@/lib/onedrive-auth.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
@@ -65,8 +66,8 @@ function Index() {
   // null = unknown yet; tracks whether this person has granted OneDrive access.
   const [od, setOd] = useState<{ signedIn: boolean; connected: boolean; email?: string | undefined } | null>(null);
   const [needAllow, setNeedAllow] = useState(false);
-  // OneDrive folder list kept for the whole session so it is read only once.
-  const [odTree, setOdTree] = useState<OdFolder | null>(null);
+  // Each service retains its own populated library while other services are opened.
+  const libraries = useLibrarySessions();
   // Window-style controls: minimize collapses the app to a bar; enlarge toggles full screen.
   const [minimized, setMinimized] = useState(false);
   const [full, setFull] = useState(false);
@@ -124,13 +125,13 @@ function Index() {
   }, []);
 
   const openOneDrive = async () => {
-    if (odTree) { showOdTree(odTree); return; }
+    const cached = libraries.get("onedrive");
+    if (cached) { showOdTree(cached); return; }
     setStep("scanning");
     setProgress({ done: 0, total: 0, current: "Opening your OneDrive…" });
     try {
-      const r = await loadOneDriveTree((n) =>
-        setProgress({ done: n, total: 0, current: `Found ${n.toLocaleString()} photos & videos so far…` }));
-      setOdTree(r);
+      const r = await libraries.open("onedrive", () => loadOneDriveTree((n) =>
+        setProgress({ done: n, total: 0, current: `Found ${n.toLocaleString()} photos & videos so far…` })));
       setConnected((c) => [...new Set([...c, "onedrive" as SourceId])]);
       showOdTree(r);
     } catch (e) {
@@ -181,10 +182,18 @@ function Index() {
       return;
     }
     if (id === "google") { toast("Google Photos is limited", { description: "Google doesn't let apps scan a whole library or delete photos." }); return; }
+    const cached = libraries.get("icloud");
+    if (cached) {
+      setRoot(cached);
+      setSource("icloud");
+      setTrashName("iCloud's Recently Deleted");
+      setStep("folders");
+      return;
+    }
     if (!supportsFolderAccess()) { toast.error("Please open Twinly in Microsoft Edge or Chrome on Windows."); return; }
     try {
       toast("Choose your iCloud Photos folder", { description: "Usually Pictures › iCloud Photos › Photos." });
-      const r = await pickFolder();
+      const r = await libraries.open("icloud", pickFolder);
       setRoot(r);
       setSource("icloud");
       setConnected((c) => [...new Set([...c, id])]);
@@ -229,13 +238,15 @@ function Index() {
     let failed = 0;
     const gone = new Set<string>();
     await Promise.all(items.map((i) => i.remove?.().then(() => gone.add(i.id)).catch(() => failed++)));
-    if (source === "onedrive" && odTree) setOdTree(removeFromTree(odTree, gone));
+    const odTree = libraries.get("onedrive");
+    if (source === "onedrive" && odTree) libraries.set("onedrive", removeFromTree(odTree, gone));
     setResult({ count: items.length - failed, bytes: items.reduce((s, i) => s + i.size, 0), failed });
     setStep("done");
   };
 
   const restart = () => {
     setGroups([]);
+    const odTree = libraries.get("onedrive");
     if (source === "onedrive" && odTree && od?.connected !== false) { showOdTree(odTree); return; }
     setRoot(null);
     setStep("connect");
@@ -245,7 +256,7 @@ function Index() {
     try { await disconnectOneDrive(); } catch { /* still sign out locally */ }
     await supabase.auth.signOut();
     setOd({ signedIn: false, connected: false });
-    setOdTree(null);
+    libraries.clear("onedrive");
     setConnected((c) => c.filter((s) => s !== "onedrive"));
     if (source === "onedrive") {
       setGroups([]);

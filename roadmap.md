@@ -1,4 +1,5 @@
 # Twinly roadmap
+- [x] Retain populated libraries independently when switching between OneDrive and iCloud; regression tests verify no repeated loading
 - [x] Distinguish Microsoft permission failures from app login in the OneDrive error message
 - [x] Fix OneDrive sign-in loading error; verified card opens Microsoft and email advances to Authenticator
 - [x] Duplicate engine (exact + look-alike, photos + videos), best-pick, review, confirm, delete
