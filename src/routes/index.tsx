@@ -22,6 +22,7 @@ import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
 import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
+import { removeFromTree } from "@/lib/dedupe/onedrive-tree";
 import { oneDriveStatus, disconnectOneDrive } from "@/lib/onedrive-auth.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
@@ -64,6 +65,15 @@ function Index() {
   // null = unknown yet; tracks whether this person has granted OneDrive access.
   const [od, setOd] = useState<{ signedIn: boolean; connected: boolean; email?: string | undefined } | null>(null);
   const [needAllow, setNeedAllow] = useState(false);
+  // OneDrive folder list kept for the whole session so it is read only once.
+  const [odTree, setOdTree] = useState<OdFolder | null>(null);
+
+  const showOdTree = (t: OdFolder) => {
+    setRoot(t);
+    setSource("onedrive");
+    setTrashName("the OneDrive Recycle Bin");
+    setStep("folders");
+  };
 
   const refreshOd = async () => {
     const { data } = await supabase.auth.getSession();
@@ -78,7 +88,17 @@ function Index() {
   };
 
   useEffect(() => {
-    refreshOd().then((st) => {
+    // Closing the app ends the session: a fresh launch (no per-window marker) signs out of the cloud account.
+    const freshLaunch = !sessionStorage.getItem("cb-open");
+    sessionStorage.setItem("cb-open", "1");
+    const start = freshLaunch
+      ? supabase.auth.getSession().then(async ({ data }) => {
+          if (!data.session) return;
+          try { await disconnectOneDrive(); } catch { /* ignore */ }
+          await supabase.auth.signOut();
+        })
+      : Promise.resolve();
+    start.then(refreshOd).then((st) => {
       // Returning from a full-page Microsoft sign-in (published app).
       if (sessionStorage.getItem("od-continue")) {
         sessionStorage.removeItem("od-continue");
@@ -89,16 +109,15 @@ function Index() {
   }, []);
 
   const openOneDrive = async () => {
+    if (odTree) { showOdTree(odTree); return; }
     setStep("scanning");
     setProgress({ done: 0, total: 0, current: "Opening your OneDrive…" });
     try {
       const r = await loadOneDriveTree((n) =>
         setProgress({ done: n, total: 0, current: `Found ${n.toLocaleString()} photos & videos so far…` }));
-      setRoot(r);
-      setSource("onedrive");
+      setOdTree(r);
       setConnected((c) => [...new Set([...c, "onedrive" as SourceId])]);
-      setTrashName("the OneDrive Recycle Bin");
-      setStep("folders");
+      showOdTree(r);
     } catch (e) {
       if (String(e).includes("ONEDRIVE_NOT_CONNECTED")) { setOd((o) => o && { ...o, connected: false }); setNeedAllow(true); }
       else toast.error("Couldn't open OneDrive. Please try again.");
@@ -178,17 +197,25 @@ function Index() {
 
   const doDelete = async (items: MediaItem[]) => {
     let failed = 0;
-    await Promise.all(items.map((i) => i.remove?.().catch(() => failed++)));
+    const gone = new Set<string>();
+    await Promise.all(items.map((i) => i.remove?.().then(() => gone.add(i.id)).catch(() => failed++)));
+    if (source === "onedrive" && odTree) setOdTree(removeFromTree(odTree, gone));
     setResult({ count: items.length - failed, bytes: items.reduce((s, i) => s + i.size, 0), failed });
     setStep("done");
   };
 
-  const restart = () => { setGroups([]); setRoot(null); setStep("connect"); };
+  const restart = () => {
+    setGroups([]);
+    if (source === "onedrive" && odTree && od?.connected !== false) { showOdTree(odTree); return; }
+    setRoot(null);
+    setStep("connect");
+  };
 
   const logoutOneDrive = async () => {
     try { await disconnectOneDrive(); } catch { /* still sign out locally */ }
     await supabase.auth.signOut();
     setOd({ signedIn: false, connected: false });
+    setOdTree(null);
     setConnected((c) => c.filter((s) => s !== "onedrive"));
     if (source === "onedrive") {
       setGroups([]);
@@ -201,7 +228,7 @@ function Index() {
   return (
     <main className="min-h-screen">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <button onClick={restart} className="flex items-center gap-2.5">
+        <button onClick={() => { setGroups([]); setStep("connect"); }} className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-4" /></span>
           <span className="font-display text-lg font-semibold">Cloud Breeze</span>
         </button>

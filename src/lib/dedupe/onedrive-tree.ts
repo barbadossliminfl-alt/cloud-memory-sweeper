@@ -27,3 +27,13 @@ export function buildOneDriveTree(folders: OdDeltaFolder[], items: OdDeltaPage["
   };
   return strip(root, "OneDrive");
 }
+
+/** Returns a copy of the tree without the given file ids, with counts recomputed and empty folders dropped. */
+export function removeFromTree(root: OdFolder, ids: Set<string>): OdFolder {
+  const walk = (n: OdFolder): OdFolder => {
+    const items = n.items.filter((i) => !ids.has(i.id));
+    const children = n.children.map(walk).filter((c) => c.total > 0);
+    return { ...n, items, children, count: items.length, total: items.length + children.reduce((s, c) => s + c.total, 0) };
+  };
+  return walk(root);
+}

@@ -21,3 +21,16 @@ describe("buildOneDriveTree", () => {
     expect(tree.children[0]!.children[0]!.count).toBe(2);
   });
 });
+
+import { removeFromTree } from "./onedrive-tree";
+describe("removeFromTree", () => {
+  it("drops deleted files and recounts", () => {
+    const tree = buildOneDriveTree(
+      [{ id: "R", name: "root", parentId: null, root: true }, { id: "P", name: "Pics", parentId: "R", root: false }],
+      [item("a", "P"), item("b", "R")],
+    );
+    const next = removeFromTree(tree, new Set(["a"]));
+    expect(next.total).toBe(1);
+    expect(next.children).toEqual([]);
+  });
+});
