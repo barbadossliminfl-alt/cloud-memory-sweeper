@@ -48,7 +48,7 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>, tick:
   await Promise.all(
     Array.from({ length: Math.min(n, items.length) }, async () => {
       while (i < items.length) {
-        const t = items[i++];
+        const t = items[i++]!;
         out.push(await fn(t));
         tick();
       }
@@ -97,7 +97,7 @@ export async function buildDemoLibrary(srcs: string[], onProgress: (d: number, t
   const variants: { name: string; blob: Blob }[] = [];
   const names = ["Beach_sunset", "Puppy_leaves", "Mountain_lake", "Birthday_cake"];
   for (let i = 0; i < srcs.length; i++) {
-    const original = await (await fetch(srcs[i])).blob();
+    const original = await (await fetch(srcs[i]!)).blob();
     const bmp = await createImageBitmap(original);
     const make = async (scale: number, q: number, filter = "none") => {
       const c = document.createElement("canvas");
@@ -107,11 +107,11 @@ export async function buildDemoLibrary(srcs: string[], onProgress: (d: number, t
       ctx.drawImage(bmp, 0, 0, c.width, c.height);
       return new Promise<Blob>((r) => c.toBlob((b) => r(b!), "image/jpeg", q));
     };
-    const base = names[i];
+    const base = names[i] ?? `Photo_${i}`;
     variants.push({ name: `${base}.jpg`, blob: await make(1, 0.95) });
     variants.push({ name: `${base} (1).jpg`, blob: await make(0.5, 0.8) });
     if (i % 2 === 0) variants.push({ name: `${base}_edited.jpg`, blob: await make(0.75, 0.85, "brightness(1.08) saturate(1.1)") });
-    if (i === 1) variants.push({ name: `${base}_copy.jpg`, blob: variants[variants.length - 2].blob });
+    if (i === 1) variants.push({ name: `${base}_copy.jpg`, blob: variants[variants.length - 2]!.blob });
   }
   let done = 0;
   const items: MediaItem[] = [];

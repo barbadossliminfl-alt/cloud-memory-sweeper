@@ -50,9 +50,9 @@ function Index() {
   };
 
   const pick = async (id: SourceId) => {
-    if (id === "onedrive") return toast("OneDrive is next", { description: "It needs a one-time Microsoft setup before anyone can sign in." });
-    if (id === "google") return toast("Google Photos is limited", { description: "Google doesn't let apps scan a whole library or delete photos." });
-    if (!supportsFolderAccess()) return toast.error("Please open Twinly in Microsoft Edge or Chrome on Windows.");
+    if (id === "onedrive") { toast("OneDrive is next", { description: "It needs a one-time Microsoft setup before anyone can sign in." }); return; }
+    if (id === "google") { toast("Google Photos is limited", { description: "Google doesn't let apps scan a whole library or delete photos." }); return; }
+    if (!supportsFolderAccess()) { toast.error("Please open Twinly in Microsoft Edge or Chrome on Windows."); return; }
     try {
       toast("Choose your iCloud Photos folder", { description: "Usually Pictures › iCloud Photos › Photos." });
       const r = await pickFolder();

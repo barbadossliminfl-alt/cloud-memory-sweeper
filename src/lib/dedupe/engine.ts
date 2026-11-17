@@ -21,7 +21,7 @@ function similar(a: MediaItem, b: MediaItem): boolean {
     const r = Math.min(a.duration, b.duration) / Math.max(a.duration, b.duration);
     if (r < 0.9) return false;
   }
-  const avg = a.phash.reduce((s, h, i) => s + hamming(h, b.phash[i]), 0) / a.phash.length;
+  const avg = a.phash.reduce((s, h, i) => s + hamming(h, b.phash[i]!), 0) / a.phash.length;
   return avg <= SIMILAR_THRESHOLD;
 }
 
@@ -38,7 +38,7 @@ export function pickBest(items: MediaItem[]): MediaItem {
     const cb = COPY_RE.test(b.name.replace(/\.[^.]+$/, "")) ? 1 : 0;
     if (ca !== cb) return ca - cb;
     return a.modified - b.modified;
-  })[0];
+  })[0]!;
 }
 
 /** Groups items into duplicate sets (union-find). Singletons are dropped. */
@@ -67,7 +67,7 @@ export function groupDuplicates(items: MediaItem[]): DuplicateGroup[] {
       id: `g${n}`,
       items: g,
       bestId: pickBest(g).id,
-      exact: g.every((x) => x.digest === g[0].digest),
+      exact: g.every((x) => x.digest === g[0]!.digest),
     }))
     .sort((a, b) => b.items.length - a.items.length);
 }
