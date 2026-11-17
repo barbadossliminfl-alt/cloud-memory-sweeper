@@ -20,8 +20,8 @@ import { groupDuplicates } from "@/lib/dedupe/engine";
 import { buildDemoLibrary, pickFolder, scanFolders, supportsFolderAccess, type FolderNode } from "@/lib/dedupe/sources";
 import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
 import type { TreeNode } from "@/lib/dedupe/sources";
-import { crawlOneDrive, type OdFolder } from "@/lib/onedrive.functions";
-import { scanOneDrive } from "@/lib/dedupe/onedrive-source";
+import type { OdFolder } from "@/lib/onedrive.functions";
+import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
 import { oneDriveStatus, disconnectOneDrive } from "@/lib/onedrive-auth.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
@@ -92,7 +92,8 @@ function Index() {
     setStep("scanning");
     setProgress({ done: 0, total: 0, current: "Opening your OneDrive…" });
     try {
-      const r = await crawlOneDrive();
+      const r = await loadOneDriveTree((n) =>
+        setProgress({ done: n, total: 0, current: `Found ${n.toLocaleString()} photos & videos so far…` }));
       setRoot(r);
       setSource("onedrive");
       setConnected((c) => [...new Set([...c, "onedrive" as SourceId])]);
@@ -240,7 +241,7 @@ function Index() {
       )}
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
       {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} onBack={() => setStep("connect")} />}
-      {step === "scanning" && <ScanScreen {...progress} />}
+      {step === "scanning" && <ScanScreen {...progress} title={progress.current.startsWith("Found") || progress.current.startsWith("Opening") ? "Opening your OneDrive…" : undefined} />}
       {step === "review" && <ReviewScreen groups={groups} trashName={trashName} onConfirm={doDelete} onRestart={restart} />}
       {step === "done" && (
         <div className="grid min-h-[75vh] animate-rise place-items-center px-6 text-center">

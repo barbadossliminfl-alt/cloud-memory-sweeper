@@ -1,7 +1,8 @@
 import { hashImage } from "./hash";
 import type { MediaItem } from "./types";
 import { supabase } from "@/integrations/supabase/client";
-import { trashOneDriveItems, type OdFolder } from "@/lib/onedrive.functions";
+import { trashOneDriveItems, oneDriveDeltaPage, type OdFolder, type OdDeltaFolder, type OdDeltaPage } from "@/lib/onedrive.functions";
+import { buildOneDriveTree } from "./onedrive-tree";
 
 /** Analyse OneDrive photos/videos via their thumbnails (no full downloads → fast). */
 export async function scanOneDrive(
@@ -39,4 +40,19 @@ export async function scanOneDrive(
     }),
   );
   return out;
+}
+
+/** Reads the whole drive page by page (a few large batches), reporting how many photos/videos were found. */
+export async function loadOneDriveTree(onFound: (found: number) => void): Promise<OdFolder> {
+  const folders: OdDeltaFolder[] = [];
+  const items: OdDeltaPage["items"] = [];
+  let cursor: string | null = null;
+  do {
+    const page: OdDeltaPage = await oneDriveDeltaPage({ data: { cursor } });
+    folders.push(...page.folders);
+    items.push(...page.items);
+    onFound(items.length);
+    cursor = page.next;
+  } while (cursor);
+  return buildOneDriveTree(folders, items);
 }

@@ -34,3 +34,4 @@ use the editor.
 - Duplicate detection runs in the browser (src/lib/dedupe): dHash perceptual hashes + partial SHA-256; keeps scans fast and files never leave the PC.
 - Each photo source exposes MediaItem with its own `remove()` so review/delete UI stays source-agnostic.
 - OneDrive is per user: visitors sign in with Microsoft (Cloud auth), then grant OneDrive via the App User Connector; encrypted keys live in app_user_connections and all Graph calls go through src/lib/onedrive.server.ts with the user id. Thumbnails are proxied same-origin and authorized by the session token.
+- OneDrive folder tree is loaded via Graph drive delta, one page per server call looped from the browser; avoids per-folder crawls that hang on large drives and hit Worker request limits.

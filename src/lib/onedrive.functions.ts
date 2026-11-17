@@ -37,18 +37,6 @@ interface GraphItem {
   "@microsoft.graph.downloadUrl"?: string;
 }
 
-async function listChildren(userId: string, id: string): Promise<GraphItem[]> {
-  const out: GraphItem[] = [];
-  let next: string | null = `/me/drive/items/${encodeURIComponent(id)}/children?$top=999&$select=${SELECT}`;
-  while (next) {
-    const page: { value: GraphItem[]; "@odata.nextLink"?: string } = await graphJson(userId, next);
-    out.push(...page.value);
-    const link = page["@odata.nextLink"];
-    next = link ? link.replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : null;
-  }
-  return out;
-}
-
 function toItem(g: GraphItem): OdItem | null {
   if (!g.file) return null;
   const mime = g.file.mimeType ?? "";
@@ -67,35 +55,37 @@ function toItem(g: GraphItem): OdItem | null {
   };
 }
 
-/** Crawls the whole OneDrive once: folder tree plus the photos/videos in each folder. */
-export const crawlOneDrive = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  const root: OdFolder = { id: "root", path: "OneDrive", name: "OneDrive", children: [], items: [], count: 0, total: 0 };
-  let queue = [root];
-  while (queue.length) {
-    const nextQueue: OdFolder[] = [];
-    for (let i = 0; i < queue.length; i += 8) {
-      await Promise.all(queue.slice(i, i + 8).map(async (f) => {
-        for (const g of await listChildren(context.userId, f.id)) {
-          if (g.folder) {
-            const c: OdFolder = { id: g.id, path: `${f.path}/${g.name}`, name: g.name, children: [], items: [], count: 0, total: 0 };
-            f.children.push(c); nextQueue.push(c);
-          } else {
-            const it = toItem(g);
-            if (it) f.items.push(it);
-          }
-        }
-        f.count = f.items.length;
-        f.children.sort((a, b) => a.name.localeCompare(b.name));
-      }));
+export interface OdDeltaFolder { id: string; name: string; parentId: string | null; root: boolean }
+export interface OdDeltaPage { folders: OdDeltaFolder[]; items: (OdItem & { parentId: string })[]; next: string | null }
+
+const FIRST_PAGE = `/me/drive/root/delta?$top=999&$select=${SELECT},parentReference,root,deleted`;
+const CURSOR = /^\/(me\/drive|drives\/[\w!.-]+)\/(root|items\/[\w!.-]+)\/delta\?/;
+
+/**
+ * Reads one page of the whole drive (folders + files, flat). The browser loops
+ * over pages so the UI can show progress and no single request runs too long.
+ */
+export const oneDriveDeltaPage = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { cursor?: string | null }) => {
+    const c = d?.cursor ?? null;
+    if (c !== null && (typeof c !== "string" || c.length > 4000 || !CURSOR.test(c))) throw new Error("Invalid cursor");
+    return { cursor: c };
+  })
+  .handler(async ({ data, context }): Promise<OdDeltaPage> => {
+    type DeltaItem = GraphItem & { parentReference?: { id?: string }; root?: unknown; deleted?: unknown };
+    const page: { value: DeltaItem[]; "@odata.nextLink"?: string } = await graphJson(context.userId, data.cursor ?? FIRST_PAGE);
+    const folders: OdDeltaFolder[] = [];
+    const items: (OdItem & { parentId: string })[] = [];
+    for (const g of page.value) {
+      if (g.deleted) continue;
+      const parentId = g.parentReference?.id ?? null;
+      if (g.folder || g.root) folders.push({ id: g.id, name: g.name, parentId, root: !!g.root });
+      else if (parentId) { const it = toItem(g); if (it) items.push({ ...it, parentId }); }
     }
-    queue = nextQueue;
-  }
-  const sum = (f: OdFolder): number => (f.total = f.count + f.children.reduce((s, c) => s + sum(c), 0));
-  sum(root);
-  const prune = (f: OdFolder) => { f.children = f.children.filter((c) => c.total > 0); f.children.forEach(prune); };
-  prune(root);
-  return root;
-});
+    const link = page["@odata.nextLink"];
+    return { folders, items, next: link ? link.replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : null };
+  });
 
 /** Moves files to the OneDrive Recycle Bin (Graph DELETE is a soft delete). */
 export const trashOneDriveItems = createServerFn({ method: "POST" })
