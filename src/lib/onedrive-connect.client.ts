@@ -13,7 +13,9 @@ function waitForCompletion(popup: Window) {
       cleanup();
       if (type === "appUserConnectorOAuthComplete") { resolve(typeof e.data?.code === "string" ? e.data.code : null); return; }
       popup.close();
-      reject(new Error("Microsoft sign-in failed."));
+      reject(new Error(e.data?.error === "token_exchange_failed"
+        ? "Microsoft sign-in returned, but OneDrive access couldn't be completed. The Microsoft connection setup needs to be checked."
+        : "Microsoft didn't complete OneDrive permission. Try again and accept the requested access."));
     };
     window.addEventListener("message", onMessage);
     poll = window.setInterval(() => { if (!popup.closed) return; cleanup(); reject(new Error("closed")); }, 500);

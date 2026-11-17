@@ -21,7 +21,7 @@ export const Route = createFileRoute("/api/oauth/onedrive/return")({
 <p>${result.success ? "Signed in — closing…" : "Failed: " + esc(("error" in result && result.error) || "Unknown error")}</p>
 <script>
 const r = ${safeJson};
-const msg = { type: r.success ? "appUserConnectorOAuthComplete" : "appUserConnectorOAuthFailed", connectorId: r.connectorId, code: r.code ?? null };
+const msg = { type: r.success ? "appUserConnectorOAuthComplete" : "appUserConnectorOAuthFailed", connectorId: r.connectorId, code: r.code ?? null, error: r.error === "Failed to exchange token" ? "token_exchange_failed" : "sign_in_failed" };
 if (window.opener && window.opener !== window) window.opener.postMessage(msg, window.location.origin);
 window.close();
 </script></body></html>`;
