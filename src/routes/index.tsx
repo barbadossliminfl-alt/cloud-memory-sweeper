@@ -1,8 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Copy } from "lucide-react";
+import { CheckCircle2, Copy, Settings, ExternalLink, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ConnectScreen, type SourceId } from "@/components/app/ConnectScreen";
 import { FolderPicker } from "@/components/app/FolderPicker";
 import { ScanScreen } from "@/components/app/ScanScreen";
@@ -109,6 +116,16 @@ function Index() {
 
   const restart = () => { setGroups([]); setRoot(null); setStep("connect"); };
 
+  const logoutOneDrive = () => {
+    setConnected((c) => c.filter((s) => s !== "onedrive"));
+    if (source === "onedrive") {
+      setGroups([]);
+      setRoot(null);
+      setStep("connect");
+    }
+    toast.success("Logged out of OneDrive.");
+  };
+
   return (
     <main className="min-h-screen">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
@@ -116,6 +133,26 @@ function Index() {
           <span className="grid size-8 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-4" /></span>
           <span className="font-display text-lg font-semibold">Twinly</span>
         </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Settings" className="rounded-full">
+              <Settings className="size-5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuItem onClick={() => window.open("https://account.microsoft.com", "_blank", "noopener,noreferrer")}>
+              <ExternalLink className="size-4" /> View your Microsoft account
+            </DropdownMenuItem>
+            {connected.includes("onedrive") && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={logoutOneDrive}>
+                  <LogOut className="size-4" /> Log out of OneDrive
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
 
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
