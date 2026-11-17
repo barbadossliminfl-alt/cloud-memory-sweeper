@@ -1,0 +1,25 @@
+export function ScanScreen({ done, total, current }: { done: number; total: number; current: string }) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  const R = 92, C = 2 * Math.PI * R;
+  return (
+    <div className="grid min-h-[80vh] animate-rise place-items-center px-6">
+      <div className="text-center">
+        <div className="relative mx-auto size-56">
+          <div className="absolute inset-6 rounded-full bg-primary/20 animate-pulse-ring" />
+          <svg viewBox="0 0 200 200" className="relative size-56 -rotate-90">
+            <circle cx="100" cy="100" r={R} className="fill-none stroke-secondary" strokeWidth="10" />
+            <circle cx="100" cy="100" r={R} className="fill-none stroke-primary transition-all duration-300" strokeWidth="10" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} />
+          </svg>
+          <div className="absolute inset-0 grid place-items-center">
+            <div>
+              <div className="font-display text-5xl font-bold tabular-nums">{pct}%</div>
+              <div className="text-xs text-muted-foreground tabular-nums">{done.toLocaleString()} / {total.toLocaleString()}</div>
+            </div>
+          </div>
+        </div>
+        <h2 className="mt-8 text-2xl font-semibold">Looking for duplicates…</h2>
+        <p className="mt-2 h-5 max-w-sm truncate text-sm text-muted-foreground">{current || "Comparing photos and videos"}</p>
+      </div>
+    </div>
+  );
+}
