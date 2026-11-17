@@ -46,7 +46,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, sourceN
   return (
     <div className="mx-auto max-w-2xl animate-rise px-6 py-12">
       <button onClick={onBack} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
-      <h2 className="text-3xl font-bold">What should we scan in {sourceName}?</h2>
+      <h2 className="text-3xl font-bold">Crowded in here! Let's make some room.</h2>
       <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
