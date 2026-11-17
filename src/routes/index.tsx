@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Copy, Settings, ExternalLink, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,10 @@ import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
 import type { TreeNode } from "@/lib/dedupe/sources";
 import { crawlOneDrive, type OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive } from "@/lib/dedupe/onedrive-source";
+import { oneDriveStatus, disconnectOneDrive } from "@/lib/onedrive-auth.functions";
+import { connectOneDriveWithPopup } from "@/lib/onedrive-connect.client";
+import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable/index";
 import demo1 from "@/assets/demo-1.jpg";
 import demo2 from "@/assets/demo-2.jpg";
 import demo3 from "@/assets/demo-3.jpg";
@@ -52,6 +56,75 @@ function Index() {
   const [trashName, setTrashName] = useState("the Recycle Bin");
   const [result, setResult] = useState({ count: 0, bytes: 0, failed: 0 });
 
+  // null = unknown yet; tracks whether this person has granted OneDrive access.
+  const [od, setOd] = useState<{ signedIn: boolean; connected: boolean; email?: string | undefined } | null>(null);
+  const [needAllow, setNeedAllow] = useState(false);
+
+  const refreshOd = async () => {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) { setOd({ signedIn: false, connected: false }); return null; }
+    try {
+      const st = await oneDriveStatus();
+      const next = { signedIn: true, connected: st.connected, email: "email" in st ? st.email : undefined };
+      setOd(next);
+      if (st.connected) setConnected((c) => [...new Set([...c, "onedrive" as SourceId])]);
+      return next;
+    } catch { setOd({ signedIn: true, connected: false }); return null; }
+  };
+
+  useEffect(() => {
+    refreshOd().then((st) => {
+      // Returning from a full-page Microsoft sign-in (published app).
+      if (sessionStorage.getItem("od-continue")) {
+        sessionStorage.removeItem("od-continue");
+        if (st?.connected) void openOneDrive(); else if (st?.signedIn) setNeedAllow(true);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openOneDrive = async () => {
+    setStep("scanning");
+    setProgress({ done: 0, total: 0, current: "Opening your OneDrive…" });
+    try {
+      const r = await crawlOneDrive();
+      setRoot(r);
+      setSource("onedrive");
+      setConnected((c) => [...new Set([...c, "onedrive" as SourceId])]);
+      setTrashName("the OneDrive Recycle Bin");
+      setStep("folders");
+    } catch (e) {
+      if (String(e).includes("ONEDRIVE_NOT_CONNECTED")) { setOd((o) => o && { ...o, connected: false }); setNeedAllow(true); }
+      else toast.error("Couldn't open OneDrive. Please try again.");
+      setStep("connect");
+    }
+  };
+
+  const allowOneDrive = async () => {
+    setNeedAllow(false);
+    try {
+      await connectOneDriveWithPopup();
+      await refreshOd();
+      toast.success("Signed in to OneDrive.");
+      await openOneDrive();
+    } catch (e) {
+      if ((e as Error).message !== "closed") toast.error((e as Error).message || "Microsoft sign-in failed.");
+    }
+  };
+
+  const signInMicrosoft = async () => {
+    sessionStorage.setItem("od-continue", "1");
+    const result = await lovable.auth.signInWithOAuth("microsoft", {
+      redirect_uri: window.location.origin,
+      extraParams: { prompt: "select_account" },
+    });
+    if (result.error) { sessionStorage.removeItem("od-continue"); toast.error("Microsoft sign-in was cancelled."); return; }
+    if (result.redirected) return;
+    sessionStorage.removeItem("od-continue");
+    const st = await refreshOd();
+    if (st?.connected) await openOneDrive(); else setNeedAllow(true);
+  };
+
   const onProgress = (done: number, total: number, current: string) =>
     setProgress((p) => ({ done, total, current: current || p.current }));
 
@@ -62,19 +135,9 @@ function Index() {
 
   const pick = async (id: SourceId) => {
     if (id === "onedrive") {
-      setStep("scanning");
-      setProgress({ done: 0, total: 0, current: "Opening your OneDrive…" });
-      try {
-        const r = await crawlOneDrive();
-        setRoot(r);
-        setSource("onedrive");
-        setConnected((c) => [...new Set([...c, id])]);
-        setTrashName("the OneDrive Recycle Bin");
-        setStep("folders");
-      } catch {
-        toast.error("Couldn't open OneDrive. Please try again.");
-        setStep("connect");
-      }
+      if (!od?.signedIn) { await signInMicrosoft(); return; }
+      if (!od.connected) { await allowOneDrive(); return; }
+      await openOneDrive();
       return;
     }
     if (id === "google") { toast("Google Photos is limited", { description: "Google doesn't let apps scan a whole library or delete photos." }); return; }
@@ -116,7 +179,10 @@ function Index() {
 
   const restart = () => { setGroups([]); setRoot(null); setStep("connect"); };
 
-  const logoutOneDrive = () => {
+  const logoutOneDrive = async () => {
+    try { await disconnectOneDrive(); } catch { /* still sign out locally */ }
+    await supabase.auth.signOut();
+    setOd({ signedIn: false, connected: false });
     setConnected((c) => c.filter((s) => s !== "onedrive"));
     if (source === "onedrive") {
       setGroups([]);
@@ -143,7 +209,7 @@ function Index() {
             <DropdownMenuItem onClick={() => window.open("https://account.microsoft.com", "_blank", "noopener,noreferrer")}>
               <ExternalLink className="size-4" /> View your Microsoft account
             </DropdownMenuItem>
-            {connected.includes("onedrive") && (
+            {(connected.includes("onedrive") || od?.signedIn) && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={logoutOneDrive}>
@@ -155,6 +221,18 @@ function Index() {
         </DropdownMenu>
       </header>
 
+      {needAllow && step === "connect" && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 p-6 backdrop-blur-sm">
+          <div className="w-full max-w-sm animate-rise rounded-2xl border bg-card p-6 text-center shadow-xl">
+            <h3 className="text-xl font-semibold">One more step</h3>
+            <p className="mt-2 text-sm text-muted-foreground">Confirm your Microsoft account so Cloud Breeze can look at your OneDrive photos and videos.</p>
+            <div className="mt-6 flex justify-center gap-3">
+              <Button variant="ghost" onClick={() => setNeedAllow(false)}>Cancel</Button>
+              <Button variant="hero" onClick={allowOneDrive}>Continue to Microsoft</Button>
+            </div>
+          </div>
+        </div>
+      )}
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
       {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} onBack={() => setStep("connect")} />}
       {step === "scanning" && <ScanScreen {...progress} />}

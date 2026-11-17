@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { graph, graphJson } from "./onedrive.server";
 
 export interface OdItem {
@@ -36,11 +37,11 @@ interface GraphItem {
   "@microsoft.graph.downloadUrl"?: string;
 }
 
-async function listChildren(id: string): Promise<GraphItem[]> {
+async function listChildren(userId: string, id: string): Promise<GraphItem[]> {
   const out: GraphItem[] = [];
   let next: string | null = `/me/drive/items/${encodeURIComponent(id)}/children?$top=999&$select=${SELECT}`;
   while (next) {
-    const page: { value: GraphItem[]; "@odata.nextLink"?: string } = await graphJson(next);
+    const page: { value: GraphItem[]; "@odata.nextLink"?: string } = await graphJson(userId, next);
     out.push(...page.value);
     const link = page["@odata.nextLink"];
     next = link ? link.replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : null;
@@ -67,14 +68,14 @@ function toItem(g: GraphItem): OdItem | null {
 }
 
 /** Crawls the whole OneDrive once: folder tree plus the photos/videos in each folder. */
-export const crawlOneDrive = createServerFn({ method: "POST" }).handler(async () => {
+export const crawlOneDrive = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   const root: OdFolder = { id: "root", path: "OneDrive", name: "OneDrive", children: [], items: [], count: 0, total: 0 };
   let queue = [root];
   while (queue.length) {
     const nextQueue: OdFolder[] = [];
     for (let i = 0; i < queue.length; i += 8) {
       await Promise.all(queue.slice(i, i + 8).map(async (f) => {
-        for (const g of await listChildren(f.id)) {
+        for (const g of await listChildren(context.userId, f.id)) {
           if (g.folder) {
             const c: OdFolder = { id: g.id, path: `${f.path}/${g.name}`, name: g.name, children: [], items: [], count: 0, total: 0 };
             f.children.push(c); nextQueue.push(c);
@@ -98,16 +99,17 @@ export const crawlOneDrive = createServerFn({ method: "POST" }).handler(async ()
 
 /** Moves files to the OneDrive Recycle Bin (Graph DELETE is a soft delete). */
 export const trashOneDriveItems = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: { ids: string[] }) => {
     if (!Array.isArray(d?.ids) || d.ids.length > 500 || !d.ids.every((x) => typeof x === "string" && /^[\w!.-]+$/.test(x)))
       throw new Error("Invalid ids");
     return d;
   })
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
     const failed: string[] = [];
     for (let i = 0; i < data.ids.length; i += 6) {
       await Promise.all(data.ids.slice(i, i + 6).map(async (id) => {
-        const res = await graph(`/me/drive/items/${encodeURIComponent(id)}`, { method: "DELETE" });
+        const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(id)}`, { method: "DELETE" });
         if (!res.ok && res.status !== 404) { console.error(`Delete failed [${res.status}]: ${await res.text()}`); failed.push(id); }
       }));
     }
