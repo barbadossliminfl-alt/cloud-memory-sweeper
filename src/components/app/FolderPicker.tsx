@@ -10,6 +10,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse 
   const all = useMemo(() => flatten(root), [root]);
   const [sel, setSel] = useState<Set<string>>(() => new Set(all.map((n) => n.path)));
   const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
+  const [showTree, setShowTree] = useState(false);
   const everything = sel.size === all.length;
   const [viewing, setViewing] = useState<T | null>(null);
   const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
@@ -57,21 +58,26 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse 
       <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders. Click a folder name to see what's inside.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
-        {[{ k: true, t: "Entire library", d: `${root.total.toLocaleString()} photos & videos` }, { k: false, t: "Choose folders", d: "Pick from the list below" }].map((o) => (
-          <button
+        {[{ k: true, t: "Entire library", d: `${root.total.toLocaleString()} photos & videos` }, { k: false, t: "Choose folders", d: "Browse your media folders" }].map((o) => (
+          <Button variant="ghost"
             key={o.t}
-            onClick={() => (o.k ? toggle(root, true) : setSel(new Set()))}
-            className={cn("glass rounded-xl p-4 text-left transition-all", everything === o.k && "border-primary ring-1 ring-primary")}
+            onClick={() => {
+              if (o.k) { toggle(root, true); setShowTree(false); }
+              else { setShowTree(true); }
+            }}
+            aria-expanded={o.k ? undefined : showTree}
+            aria-controls={o.k ? undefined : "cloud-folder-tree"}
+            className={cn("glass h-auto flex-col items-start gap-1 whitespace-normal rounded-xl p-4 text-left transition-all", (o.k ? !showTree && everything : showTree) && "border-primary ring-1 ring-primary")}
           >
             <div className="font-semibold">{o.t}</div>
             <div className="text-xs text-muted-foreground">{o.d}</div>
-          </button>
+          </Button>
         ))}
       </div>
 
-      <div className="glass mt-4 max-h-[46vh] overflow-y-auto rounded-2xl p-2">
+      {showTree && <div id="cloud-folder-tree" className="glass mt-4 max-h-[46vh] overflow-y-auto rounded-2xl p-2">
         <Row n={root} depth={0} />
-      </div>
+      </div>}
 
       <Button variant="hero" size="xl" className="mt-6 w-full" disabled={!fileCount} onClick={() => onScan(chosen)}>
         <ScanSearch className="size-5" /> Find duplicates in {fileCount.toLocaleString()} files
