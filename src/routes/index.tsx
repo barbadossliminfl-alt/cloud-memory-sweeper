@@ -107,18 +107,8 @@ function Index() {
 
   useEffect(() => {
     // Closing the app ends the session: a fresh launch (no per-window marker) signs out of the cloud account.
-    const start = initializeLibraryWindowOnce(async () => {
-      const freshLaunch = !sessionStorage.getItem("cb-open");
-      sessionStorage.setItem("cb-open", "1");
-      if (freshLaunch) {
-        await clearLibraryCache();
-        await supabase.auth.getSession().then(async ({ data }) => {
-          if (!data.session) return;
-          try { await disconnectOneDrive(); } catch { /* ignore */ }
-          await supabase.auth.signOut();
-         });
-      }
-    });
+    // OneDrive stays signed in across launches; only the manual logout in settings signs out.
+    const start = initializeLibraryWindowOnce(async () => {});
     let active = true;
     start.then(refreshOd).then(async (st) => {
       if (!active) return;
@@ -143,6 +133,9 @@ function Index() {
   const openOneDrive = async () => {
     const cached = libraries.get("onedrive");
     if (cached) { showOdTree(cached); return; }
+    const uid0 = (await supabase.auth.getSession()).data.session?.user.id;
+    const saved = uid0 ? await loadOdTree(uid0) : undefined;
+    if (saved) { libraries.set("onedrive", saved); setConnected((c) => [...new Set([...c, "onedrive" as SourceId])]); showOdTree(saved); return; }
     setStep("scanning");
     setProgress({ done: 0, total: 0, current: "Opening your OneDrive…" });
     try {
