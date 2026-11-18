@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Play, Pause, Square, Volume2, VolumeX, Maximize, X, Loader2, Folder, Music, Image, Film } from "lucide-react";
+import { ChevronLeft, ChevronRight, ArrowLeft, Play, Pause, Square, Volume2, VolumeX, Maximize, X, Loader2, Folder, Music, Image, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { filterLibrary, monthSections, type LibraryKind } from "@/lib/media-library";
 
 export interface BrowseItem { id: string; name: string; kind: LibraryKind; thumb: string; full: string; modified?: number; capturedAt?: number }
@@ -16,7 +17,15 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   const [failed, setFailed] = useState(false);
   useEffect(() => { let live = true; setItems(null); setFailed(false); load().then((r) => live && setItems(r)).catch(() => { if (live) { setItems([]); setFailed(true); } }); return () => { live = false; }; }, [load]);
   const filtered = useMemo(() => filterLibrary(items ?? [], kind), [items, kind]);
-  const sections = useMemo(() => library ? monthSections(filtered.slice(0, limit)) : [{ key: "folder", year: "", month: "", items: filtered.slice(0, limit) }], [filtered, library, limit]);
+  // Library mode: each month is its own page, chosen with year/month dropdowns.
+  const months = useMemo(() => library ? monthSections(filtered) : [], [filtered, library]);
+  const [pageKey, setPageKey] = useState<string | null>(null);
+  const pageIndex = Math.max(0, months.findIndex((m) => m.key === pageKey));
+  const page = months[pageIndex];
+  const years = useMemo(() => [...new Set(months.map((m) => m.year))], [months]);
+  const goTo = (key: string) => { setPageKey(key); setLimit(120); window.scrollTo({ top: 0 }); };
+  const pageItems = library ? page?.items ?? [] : filtered;
+  const sections = library ? (page ? [{ ...page, items: page.items.slice(0, limit) }] : []) : [{ key: "folder", year: "", month: "", items: filtered.slice(0, limit) }];
 
   return (
     <div className="mx-auto max-w-6xl animate-rise px-6 py-10">
@@ -29,6 +38,22 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
         ))}
       </div>}
       <h2 className="text-3xl font-bold">{title}</h2>
+      {library && page && (
+        <div className="mt-4 flex flex-wrap items-center gap-2" aria-label="Choose month">
+          <Select value={page.year} onValueChange={(y) => { const first = months.find((m) => m.year === y); if (first) goTo(first.key); }}>
+            <SelectTrigger className="w-32" aria-label="Year"><SelectValue /></SelectTrigger>
+            <SelectContent>{years.map((y) => <SelectItem key={y} value={y}>{y}</SelectItem>)}</SelectContent>
+          </Select>
+          <Select value={page.key} onValueChange={goTo}>
+            <SelectTrigger className="w-40" aria-label="Month"><SelectValue /></SelectTrigger>
+            <SelectContent>{months.filter((m) => m.year === page.year).map((m) => <SelectItem key={m.key} value={m.key}>{m.month || "Undated"} · {m.items.length}</SelectItem>)}</SelectContent>
+          </Select>
+          <div className="ml-auto flex gap-2">
+            <Button variant="outline" size="sm" disabled={pageIndex === 0} onClick={() => goTo(months[pageIndex - 1]!.key)}><ChevronLeft className="size-4" />Newer</Button>
+            <Button variant="outline" size="sm" disabled={pageIndex >= months.length - 1} onClick={() => goTo(months[pageIndex + 1]!.key)}>Older<ChevronRight className="size-4" /></Button>
+          </div>
+        </div>
+      )}
       <p className="mt-1 text-muted-foreground">{items ? `${filtered.length.toLocaleString()} ${kind === "image" ? "images" : kind === "video" ? "videos" : kind === "audio" ? "music files" : "media files"}` : "Loading…"}</p>
       {!!subfolders?.length && (
         <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
@@ -62,7 +87,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
           ))}
         </div></section>
       ))}
-      {filtered.length > limit && <Button variant="outline" className="mt-6 w-full" onClick={() => setLimit((n) => n + 120)}>Show more · {Math.min(limit, filtered.length).toLocaleString()} of {filtered.length.toLocaleString()}</Button>}
+      {pageItems.length > limit && <Button variant="outline" className="mt-6 w-full" onClick={() => setLimit((n) => n + 120)}>Show more · {Math.min(limit, pageItems.length).toLocaleString()} of {pageItems.length.toLocaleString()}</Button>}
       {open && <Viewer item={open} onClose={() => setOpen(null)} />}
     </div>
   );
