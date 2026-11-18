@@ -1,14 +1,16 @@
 /** Browser-only hashing helpers. */
 const W = 9, H = 8;
 
-function dhashFromSource(src: CanvasImageSource): string {
+function dhashFromSource(src: CanvasImageSource, crop?: { x: number; y: number; w: number; h: number }): string {
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
-  const ctx = c.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(src, 0, 0, W, H);
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("Image analysis unavailable");
+  if (crop) ctx.drawImage(src, crop.x, crop.y, crop.w, crop.h, 0, 0, W, H);
+  else ctx.drawImage(src, 0, 0, W, H);
   const d = ctx.getImageData(0, 0, W, H).data;
   const g = new Array(W * H);
-  for (let i = 0; i < W * H; i++) g[i] = d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114;
+  for (let i = 0; i < W * H; i++) g[i] = (d[i * 4] ?? 0) * 0.299 + (d[i * 4 + 1] ?? 0) * 0.587 + (d[i * 4 + 2] ?? 0) * 0.114;
   let hex = "";
   for (let y = 0; y < H; y++) {
     let byte = 0;
@@ -30,11 +32,17 @@ export async function digestFile(file: Blob): Promise<string> {
 export async function hashImage(file: Blob) {
   try {
     const bmp = await createImageBitmap(file);
-    const out = { phash: [dhashFromSource(bmp)], width: bmp.width, height: bmp.height };
+    const cropHashes: string[] = [];
+    for (const scale of [0.8, 0.6]) {
+      for (const x of [0, 0.5, 1]) for (const y of [0, 0.5, 1]) {
+        cropHashes.push(dhashFromSource(bmp, { x: bmp.width * (1 - scale) * x, y: bmp.height * (1 - scale) * y, w: bmp.width * scale, h: bmp.height * scale }));
+      }
+    }
+    const out = { phash: [dhashFromSource(bmp)], cropHashes, width: bmp.width, height: bmp.height };
     bmp.close();
     return out;
   } catch {
-    return { phash: [] as string[], width: 0, height: 0 }; // e.g. HEIC: exact match only
+    return { phash: [] as string[], cropHashes: [] as string[], width: 0, height: 0 }; // e.g. HEIC: exact match only
   }
 }
 

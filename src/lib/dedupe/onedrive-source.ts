@@ -16,19 +16,22 @@ export async function scanOneDrive(
   await Promise.all(
     Array.from({ length: Math.min(8, jobs.length) }, async () => {
       while (i < jobs.length) {
-        const { it, path } = jobs[i++]!;
+        const job = jobs[i++];
+        if (!job) break;
+        const { it, path } = job;
         onProgress(done, jobs.length, it.name);
         const thumb = `/api/onedrive/thumb/${encodeURIComponent(it.id)}?t=${encodeURIComponent(token)}`;
         let phash: string[] = [], tw = 0, th = 0;
+        let cropHashes: string[] = [];
         try {
           const res = await fetch(thumb);
-          if (res.ok) ({ phash, width: tw, height: th } = await hashImage(await res.blob()));
+          if (res.ok) ({ phash, cropHashes, width: tw, height: th } = await hashImage(await res.blob()));
         } catch { /* exact-match only */ }
         out.push({
           id: it.id, name: it.name, path, kind: it.kind, size: it.size, modified: it.modified,
           width: it.width || tw, height: it.height || th, duration: it.duration,
-          phash, digest: it.hash,
-          previewUrl: it.kind === "video" ? it.downloadUrl : `${thumb}&size=big`,
+          phash, cropHashes, digest: it.hash, capturedAt: it.capturedAt, camera: it.camera,
+          previewUrl: it.kind === "video" ? `/api/onedrive/content/${encodeURIComponent(it.id)}?t=${encodeURIComponent(token)}` : `${thumb}&size=big`,
           posterUrl: it.kind === "video" ? thumb : undefined,
           remove: async () => {
             const r = await trashOneDriveItems({ data: { ids: [it.id] } });

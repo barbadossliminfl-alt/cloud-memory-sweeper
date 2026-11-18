@@ -83,7 +83,16 @@ export async function analyzeFile(
     return { ...base, kind: "video", ...v, previewUrl: url, posterUrl: v.poster } as MediaItem;
   }
   const h = await hashImage(file);
-  return { ...base, kind: "image", ...h, previewUrl: url };
+  let capturedAt: number | undefined;
+  let camera: string | undefined;
+  try {
+    const { default: exifr } = await import("exifr");
+    const metadata = await exifr.parse(file, ["DateTimeOriginal", "CreateDate", "Make", "Model"]);
+    const date = metadata?.DateTimeOriginal ?? metadata?.CreateDate;
+    if (date instanceof Date && Number.isFinite(date.getTime())) capturedAt = date.getTime();
+    if (metadata?.Model) camera = `${metadata.Make ?? ""} ${metadata.Model}`.trim();
+  } catch { /* Metadata is optional; never infer duplicates from a missing date. */ }
+  return { ...base, kind: "image", ...h, capturedAt, camera, previewUrl: url };
 }
 
 export async function scanFolders(

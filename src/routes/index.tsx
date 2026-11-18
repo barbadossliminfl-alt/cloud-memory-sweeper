@@ -35,9 +35,9 @@ import demo4 from "@/assets/demo-4.jpg";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Twinly — Find & remove duplicate photos and videos" },
+      { title: "Cloud Breeze — Media management & duplicate review" },
       { name: "description", content: "Scan your cloud photo library, group duplicate and look-alike photos and videos, keep the best and clean up safely." },
-      { property: "og:title", content: "Twinly — Duplicate photo & video cleaner" },
+      { property: "og:title", content: "Cloud Breeze — Year-by-year duplicate review" },
       { property: "og:description", content: "Find duplicates, keep the best shot, and free up cloud storage in minutes." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -207,9 +207,11 @@ function Index() {
   const runScan = async (folders: TreeNode[]) => {
     setStep("scanning");
     setProgress({ done: 0, total: 0, current: "" });
-    finish(source === "onedrive"
-      ? await scanOneDrive(folders as OdFolder[], onProgress)
-      : await scanFolders(folders as FolderNode[], onProgress));
+    try {
+      finish(source === "onedrive"
+        ? await scanOneDrive(folders as OdFolder[], onProgress)
+        : await scanFolders(folders as FolderNode[], onProgress));
+    } catch { toast.error("Couldn't finish the duplicate search. Please try again."); setStep("folders"); }
   };
 
   const browse = async (n: TreeNode) => {
@@ -234,14 +236,22 @@ function Index() {
     finish(await buildDemoLibrary([demo1, demo2, demo3, demo4], onProgress));
   };
 
-  const doDelete = async (items: MediaItem[]) => {
-    let failed = 0;
+  const doDelete = async (items: MediaItem[]): Promise<string[]> => {
     const gone = new Set<string>();
-    await Promise.all(items.map((i) => i.remove?.().then(() => gone.add(i.id)).catch(() => failed++)));
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(6, items.length) }, async () => {
+      while (next < items.length) {
+        const item = items[next++];
+        if (!item?.remove) continue;
+        try { await item.remove(); gone.add(item.id); } catch { /* Retain failed files for retry. */ }
+      }
+    }));
     const odTree = libraries.get("onedrive");
-    if (source === "onedrive" && odTree) libraries.set("onedrive", removeFromTree(odTree, gone));
-    setResult({ count: items.length - failed, bytes: items.reduce((s, i) => s + i.size, 0), failed });
-    setStep("done");
+    if (source === "onedrive" && odTree) {
+      const updated = removeFromTree(odTree, gone);
+      libraries.set("onedrive", updated); setRoot(updated);
+    }
+    return [...gone];
   };
 
   const restart = () => {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Trash2, Play, Maximize2, Crown, X, RotateCcw } from "lucide-react";
+import { Check, Trash2, Play, Maximize2, Crown, X, RotateCcw, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -9,20 +9,41 @@ import {
 import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
 import { fmtBytes, fmtDur } from "./format";
 import { cn } from "@/lib/utils";
+import { groupDate, yearPages, initialMarked, selectedForYear } from "@/lib/dedupe/review";
 
 export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
   groups: DuplicateGroup[]; trashName: string;
-  onConfirm: (items: MediaItem[]) => void; onRestart: () => void;
+  onConfirm: (items: MediaItem[]) => Promise<string[]>; onRestart: () => void;
 }) {
   // ids marked for deletion — default: everything except the best of each group
   const [marked, setMarked] = useState<Set<string>>(
-    () => new Set(groups.flatMap((g) => g.items.filter((i) => i.id !== g.bestId).map((i) => i.id))),
+    () => initialMarked(groups),
   );
   const [view, setView] = useState<MediaItem | null>(null);
   const [confirm, setConfirm] = useState(false);
 
-  const all = useMemo(() => groups.flatMap((g) => g.items), [groups]);
-  const doomed = all.filter((i) => marked.has(i.id));
+  const [page, setPage] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const [completed, setCompleted] = useState<Set<string>>(new Set());
+  const pages = useMemo(() => yearPages(groups), [groups]);
+  const current = pages[page];
+  const visibleGroups = (current?.groups ?? []).map((group) => ({ ...group, items: group.items.filter((item) => !removed.has(item.id)) }));
+  const doomed = selectedForYear(visibleGroups, marked);
+  const moveToTrash = async () => {
+    if (busy) return;
+    setBusy(true); setError("");
+    try {
+      const gone = await onConfirm(doomed);
+      setRemoved((previous) => new Set([...previous, ...gone]));
+      setMarked((previous) => new Set([...previous].filter((id) => !gone.includes(id))));
+      if (gone.length === doomed.length && current) setCompleted((previous) => new Set([...previous, current.year]));
+      else setError(`${doomed.length - gone.length} files could not be moved. They remain selected for retry.`);
+      setConfirm(false);
+    } catch { setError("Files could not be moved. Please try again."); setConfirm(false); }
+    finally { setBusy(false); }
+  };
   const bytes = doomed.reduce((s, i) => s + i.size, 0);
 
   const toggle = (id: string) => setMarked((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -49,22 +70,30 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
     );
 
   return (
-    <div className="mx-auto max-w-6xl px-6 pb-40 pt-10">
+    <div className="mx-auto max-w-6xl px-4 pb-44 pt-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4 animate-rise">
         <div>
-          <h2 className="text-4xl font-bold">{groups.length} duplicate {groups.length === 1 ? "set" : "sets"} found</h2>
+          <h2 className="text-3xl font-bold">Duplicate review · {current?.year}</h2>
           <p className="mt-2 text-muted-foreground">
-            We picked the best file in each set (<span className="text-keep">green</span>). Files in <span className="text-destructive">red</span> will be removed. Tap any file to change it.
+            {current?.groups.length} duplicate sets · {pages.length} {pages.length === 1 ? "year" : "years"}
           </p>
         </div>
         <Button variant="ghost" onClick={onRestart}><RotateCcw />Start over</Button>
       </div>
 
-      <div className="mt-8 space-y-5">
-        {groups.map((g, gi) => {
+      <nav aria-label="Review years" className="mt-6 flex flex-wrap items-center justify-between gap-3 border-y py-3">
+        <Button variant="outline" disabled={page === 0 || busy} onClick={() => setPage((p) => p - 1)}><ChevronLeft />Newer year</Button>
+        <span className="text-sm tabular-nums">{current?.year} · {page + 1} / {pages.length}</span>
+        <Button variant="outline" disabled={page === pages.length - 1 || busy} onClick={() => setPage((p) => p + 1)}>Older year<ChevronRight /></Button>
+      </nav>
+      {completed.has(current?.year ?? "") && <p role="status" className="mt-5 flex items-center gap-2 text-keep"><Check className="size-4" />{current?.year} reviewed · selected files moved to {trashName}</p>}
+      {error && <p role="alert" className="mt-4 text-destructive">{error}</p>}
+      <div className="mt-6 space-y-6">
+        {visibleGroups.map((g, gi) => {
           const allMarked = g.items.every((i) => marked.has(i.id));
           return (
-            <section key={g.id} className="glass animate-rise rounded-2xl p-4 md:p-5" style={{ animationDelay: `${Math.min(gi, 8) * 50}ms` }}>
+            <section key={g.id} className="border-b pb-6">
+              {(gi === 0 || new Date(groupDate(g)).getUTCMonth() !== new Date(groupDate(visibleGroups[gi - 1] ?? g)).getUTCMonth()) && <h3 className="mb-4 text-xl font-semibold">{groupDate(g) ? new Date(groupDate(g)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : "Undated"}</h3>}
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm">
                   <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{g.exact ? "Exact copies" : "Look-alikes"}</span>
@@ -90,30 +119,30 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
       </div>
 
       {/* Sticky action bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 p-4">
-        <div className="glass mx-auto flex max-w-3xl items-center justify-between gap-4 rounded-2xl px-5 py-3">
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-4 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="font-semibold">{doomed.length} {doomed.length === 1 ? "file" : "files"} selected</div>
+            <div className="font-semibold">{current?.year} · {doomed.length} {doomed.length === 1 ? "file" : "files"} selected</div>
             <div className="text-xs text-muted-foreground">Frees {fmtBytes(bytes)} · goes to {trashName}</div>
           </div>
-          <Button variant="destructive" size="lg" className="rounded-full" disabled={!doomed.length} onClick={() => setConfirm(true)}>
-            <Trash2 />Delete {doomed.length}
+          <Button variant="destructive" size="lg" disabled={!doomed.length || busy} onClick={() => setConfirm(true)}>
+            <Trash2 />Move {doomed.length} to Trash
           </Button>
         </div>
       </div>
 
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+      <AlertDialog open={confirm} onOpenChange={(open) => { if (!busy) setConfirm(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {doomed.length} {doomed.length === 1 ? "file" : "files"}?</AlertDialogTitle>
+            <AlertDialogTitle>Move {doomed.length} files from {current?.year} to Trash?</AlertDialogTitle>
             <AlertDialogDescription>
-              They'll be moved to {trashName}, freeing {fmtBytes(bytes)}. You can restore them from there for a limited time.
+              Only red-bordered files from {current?.year} will be moved to {trashName}, freeing {fmtBytes(bytes)}. Green-bordered files will stay in your library.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => onConfirm(doomed)}>
-              Yes, delete
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={busy} onClick={(event) => { event.preventDefault(); void moveToTrash(); }}>
+              {busy ? <><Loader2 className="size-4 animate-spin" />Moving…</> : "Yes, move to Trash"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -138,13 +167,12 @@ function Tile({ item, best, del, onToggle, onOpen }: { item: MediaItem; best: bo
   const thumb = item.kind === "video" ? item.posterUrl : item.previewUrl;
   return (
     <div
-      onClick={onToggle}
       className={cn(
-        "group relative cursor-pointer overflow-hidden rounded-xl ring-2 transition-all",
-        del ? "ring-destructive" : "ring-keep shadow-[0_0_0_4px_color-mix(in_oklab,var(--keep)_20%,transparent)]",
+        "group relative overflow-hidden rounded-lg ring-2 transition-all",
+        del ? "ring-destructive" : "ring-keep",
       )}
     >
-      <div className="relative aspect-[4/3] bg-secondary">
+      <Button variant="ghost" onClick={onToggle} aria-label={`${del ? "Keep" : "Mark for trash"} ${item.name}`} aria-pressed={!del} className="relative block aspect-[4/3] h-auto w-full overflow-hidden rounded-none bg-secondary p-0">
         {thumb ? (
           <img src={thumb} alt={item.name} loading="lazy" className={cn("size-full object-cover transition-all duration-300 group-hover:scale-105", del && "opacity-55 saturate-50")} />
         ) : (
@@ -158,17 +186,14 @@ function Tile({ item, best, del, onToggle, onOpen }: { item: MediaItem; best: bo
         <div className={cn("absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold", del ? "bg-destructive text-destructive-foreground" : "bg-keep text-keep-foreground")}>
           {del ? <><X className="size-3" />Delete</> : <><Check className="size-3" />Keep</>}
         </div>
-        {best && <div className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-background/75 px-2 py-0.5 text-xs backdrop-blur"><Crown className="size-3 text-keep" />Best</div>}
-        <button
-          onClick={(e) => { e.stopPropagation(); onOpen(); }}
-          className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-background/75 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100"
-          aria-label={item.kind === "video" ? "Play video" : "View full size"}
-        >
-          {item.kind === "video" ? <Play className="size-4" /> : <Maximize2 className="size-4" />}
-        </button>
-      </div>
+        {best && <div className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-background/75 px-2 py-0.5 text-xs backdrop-blur"><Crown className="size-3 text-keep" /></div>}
+      </Button>
+      <Button variant="ghost" size="icon" onClick={onOpen} title={item.kind === "video" ? "Play video" : "View full size"} className="absolute right-2 top-20 size-8 rounded-full bg-background/75 backdrop-blur" aria-label={item.kind === "video" ? `Play ${item.name}` : `View ${item.name}`}>
+        {item.kind === "video" ? <Play className="size-4" /> : <Maximize2 className="size-4" />}
+      </Button>
       <div className="bg-card px-3 py-2">
-        <div className="truncate text-sm font-medium">{item.name}</div>
+        <div className="truncate text-sm font-medium" title={item.name}>{item.name}</div>
+        {best && <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-keep"><Crown className="size-3" />Recommended</div>}
         <div className="text-xs text-muted-foreground tabular-nums">
           {item.width ? `${item.width}×${item.height} · ` : ""}{fmtBytes(item.size)}{item.duration ? ` · ${fmtDur(item.duration)}` : ""}
         </div>

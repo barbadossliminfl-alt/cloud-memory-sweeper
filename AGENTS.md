@@ -37,3 +37,5 @@ use the editor.
 - OneDrive folder tree is loaded via Graph drive delta, one page per server call looped from the browser; avoids per-folder crawls that hang on large drives and hit Worker request limits.
 - Keep each service's populated tree and pending load in the window-local library-session hook; service switching reuses data without persisting private account contents across launches.
 - Portal media viewer windows to document.body so animated or transformed gallery containers cannot displace the fixed player outside the viewport.
+- Duplicate matching uses browser crop fingerprints and optional capture/camera metadata only with visual evidence; metadata alone cannot establish identity.
+- Year review assigns each complete duplicate group to the recommended file's capture date (modified date fallback), avoiding split groups and repeated trash actions across pages.

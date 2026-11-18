@@ -1,4 +1,5 @@
 # Twinly roadmap
+- [x] Enhance duplicate matching with metadata and crop fingerprints; review newest-first by year/month with per-year confirmed trash actions — 24 tests passed; actual OneDrive verification requires sign-in
 - [x] Show the populated media folder tree only after Choose folders is clicked; verified opening, hiding, and reopening
 - [x] Fix video thumbnail opening; sample-video browser checks verify play, stop, seeking, and fit at the user's window size
 - [x] Retain populated libraries independently when switching between OneDrive and iCloud; regression tests verify no repeated loading

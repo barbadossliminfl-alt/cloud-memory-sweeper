@@ -7,6 +7,8 @@ export interface OdItem {
   name: string;
   size: number;
   modified: number;
+  capturedAt?: number;
+  camera?: string;
   kind: "image" | "video";
   width: number;
   height: number;
@@ -33,6 +35,7 @@ interface GraphItem {
   folder?: unknown;
   file?: { mimeType?: string; hashes?: { sha1Hash?: string; quickXorHash?: string; sha256Hash?: string } };
   image?: { width?: number; height?: number };
+  photo?: { takenDateTime?: string; cameraMake?: string; cameraModel?: string };
   video?: { width?: number; height?: number; duration?: number };
   "@microsoft.graph.downloadUrl"?: string;
 }
@@ -47,6 +50,8 @@ function toItem(g: GraphItem): OdItem | null {
   return {
     id: g.id, name: g.name, size: g.size, modified: Date.parse(g.lastModifiedDateTime),
     kind: isVid ? "video" : "image",
+    ...(g.photo?.takenDateTime && Number.isFinite(Date.parse(g.photo.takenDateTime)) ? { capturedAt: Date.parse(g.photo.takenDateTime) } : {}),
+    ...(g.photo?.cameraModel ? { camera: `${g.photo.cameraMake ?? ""} ${g.photo.cameraModel}`.trim() } : {}),
     width: (isVid ? g.video?.width : g.image?.width) ?? 0,
     height: (isVid ? g.video?.height : g.image?.height) ?? 0,
     ...(isVid && g.video?.duration ? { duration: g.video.duration / 1000 } : {}),

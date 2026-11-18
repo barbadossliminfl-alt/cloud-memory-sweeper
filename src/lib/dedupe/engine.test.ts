@@ -8,6 +8,32 @@ const item = (o: Partial<MediaItem>): MediaItem => ({
 });
 
 describe("dedupe engine", () => {
+  it("does not treat metadata alone as duplicate evidence", () => {
+    expect(groupDuplicates([
+      item({ name: "IMG_1234.jpg", capturedAt: 100, camera: "Camera", phash: [] }),
+      item({ name: "IMG_1234_edited.jpg", capturedAt: 100, camera: "Camera", phash: [] }),
+    ])).toHaveLength(0);
+  });
+  it("uses metadata to support moderately altered visual matches", () => {
+    const a = item({ name: "IMG_1234.jpg", phash: ["aaaaaaaaaaaaaaaa"] });
+    const b = item({ name: "IMG_1234_edited.jpg", phash: ["aaaaaaaaaaaa9555"] });
+    expect(hamming(a.phash[0] ?? "", b.phash[0] ?? "")).toBe(14);
+    expect(groupDuplicates([a, b])).toHaveLength(1);
+    expect(groupDuplicates([a, { ...b, name: "different.jpg" }])).toHaveLength(0);
+  });
+  it("groups a crop with its original using crop hashes plus metadata", () => {
+    const a = item({ name: "IMG_1234.jpg", phash: ["aaaaaaaaaaaaaaaa"], cropHashes: ["5555555555555555"] });
+    const b = item({ name: "IMG_1234_cropped.jpg", phash: ["5555555555555555"] });
+    expect(groupDuplicates([a, b])).toHaveLength(1);
+    expect(groupDuplicates([b, a])).toHaveLength(1);
+    expect(groupDuplicates([a, { ...b, name: "unrelated.jpg" }])).toHaveLength(0);
+  });
+  it("separates images from videos even when fingerprints match", () => {
+    expect(groupDuplicates([item({ digest: "same" }), item({ digest: "same", kind: "video" })])).toHaveLength(0);
+  });
+  it("does not group videos solely because a single poster looks alike", () => {
+    expect(groupDuplicates([item({ kind: "video", name: "first.mp4", duration: 60 }), item({ kind: "video", name: "second.mp4", duration: 60 })])).toHaveLength(0);
+  });
   it("counts differing bits", () => expect(hamming("000000000000000f", "0000000000000000")).toBe(4));
 
   it("groups exact copies even without a visual hash", () => {

@@ -7,6 +7,9 @@ export interface MediaItem {
   kind: MediaKind;
   size: number;
   modified: number;
+  capturedAt?: number | undefined;
+  camera?: string | undefined;
+  cropHashes?: string[];
   width: number;
   height: number;
   duration?: number | undefined;
