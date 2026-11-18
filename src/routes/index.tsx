@@ -225,15 +225,16 @@ function Index() {
   const browse = async (n: TreeNode) => {
     if (source === "onedrive") {
       const t = encodeURIComponent((await supabase.auth.getSession()).data.session?.access_token ?? "");
-      return (n as OdFolder).items.map((it) => {
+      return [...(n as OdFolder).items, ...((n as OdFolder).music ?? [])].map((it) => {
         const id = encodeURIComponent(it.id);
-        return { id: it.id, name: it.name, kind: it.kind, thumb: `/api/onedrive/thumb/${id}?t=${t}`, full: it.kind === "video" ? `/api/onedrive/content/${id}?t=${t}` : `/api/onedrive/thumb/${id}?t=${t}&size=big` };
+        return { id: it.id, name: it.name, kind: it.kind, modified: it.modified, ...(it.capturedAt !== undefined ? { capturedAt: it.capturedAt } : {}), thumb: it.kind === "audio" ? "" : `/api/onedrive/thumb/${id}?t=${t}`, full: it.kind !== "image" ? `/api/onedrive/content/${id}?t=${t}` : `/api/onedrive/thumb/${id}?t=${t}&size=big` };
       });
     }
     return Promise.all((n as FolderNode).files.map(async (f) => {
-      const url = URL.createObjectURL(await f.handle.getFile());
+      const file = await f.handle.getFile();
+      const url = URL.createObjectURL(file);
       const kind = /\.(mp4|mov|m4v|avi|mkv|webm|wmv|3gp)$/i.test(f.handle.name) ? "video" as const : "image" as const;
-      return { id: `${n.path}/${f.handle.name}`, name: f.handle.name, kind, thumb: kind === "image" ? url : "", full: url };
+      return { id: `${n.path}/${f.handle.name}`, name: f.handle.name, kind, modified: file.lastModified, thumb: kind === "image" ? url : "", full: url };
     }));
   };
 

@@ -6,6 +6,29 @@ vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect()
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Video browsing", () => {
+  it("filters music and opens audio with play, stop, and seeking", async () => {
+    render(<MediaBrowser library title="Entire library" onBack={() => {}} load={async () => [
+      { id: "song", name: "song.mp3", kind: "audio", thumb: "", full: "song.mp3", modified: Date.parse("2026-11-01") },
+      { id: "photo", name: "photo.jpg", kind: "image", thumb: "photo.jpg", full: "photo.jpg" },
+    ]} />);
+    await screen.findByRole("button", { name: "Open song.mp3" });
+    fireEvent.click(screen.getByRole("button", { name: "Music" }));
+    expect(screen.queryByRole("button", { name: "Open photo.jpg" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open song.mp3" }));
+    const audio = screen.getByRole("dialog").querySelector("audio");
+    if (!audio) throw new Error("Missing audio player");
+    const play = vi.spyOn(audio, "play").mockImplementation(async () => { fireEvent.play(audio); });
+    const pause = vi.spyOn(audio, "pause").mockImplementation(() => { fireEvent.pause(audio); });
+    fireEvent.click(screen.getByRole("button", { name: "Play" }));
+    expect(play).toHaveBeenCalledTimes(1);
+    Object.defineProperty(audio, "duration", { configurable: true, value: 180 });
+    fireEvent.loadedMetadata(audio);
+    fireEvent.keyDown(screen.getByRole("slider", { name: "Progress" }), { key: "End" });
+    expect(audio.currentTime).toBe(180);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(audio.currentTime).toBe(0);
+  });
   it("opens the player outside the animated gallery when its play overlay is clicked", async () => {
     const { container } = render(<MediaBrowser title="Videos" onBack={() => {}} load={async () => [
       { id: "video", name: "clip.mp4", kind: "video", thumb: "poster.jpg", full: "clip.mp4" },

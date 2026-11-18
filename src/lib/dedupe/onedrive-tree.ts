@@ -20,10 +20,12 @@ export function buildOneDriveTree(folders: OdDeltaFolder[], items: OdDeltaPage["
   const strip = (n: OdFolder & { parentId?: string | null }, path: string): OdFolder => {
     const children = n.children
       .map((c) => strip(c, `${path}/${c.name}`))
-      .filter((c) => c.total > 0)
+      .filter((c) => c.total > 0 || (c.music?.length ?? 0) > 0 || c.children.length > 0)
       .sort((a, b) => a.name.localeCompare(b.name));
-    const count = n.items.length;
-    return { id: n.id, path, name: n.name, items: n.items, children, count, total: count + children.reduce((s, c) => s + c.total, 0) };
+    const music = n.items.filter((it) => it.kind === "audio");
+    const items = n.items.filter((it) => it.kind !== "audio");
+    const count = items.length;
+    return { id: n.id, path, name: n.name, items, music, children, count, total: count + children.reduce((s, c) => s + c.total, 0) };
   };
   return strip(root, "OneDrive");
 }
@@ -32,8 +34,9 @@ export function buildOneDriveTree(folders: OdDeltaFolder[], items: OdDeltaPage["
 export function removeFromTree(root: OdFolder, ids: Set<string>): OdFolder {
   const walk = (n: OdFolder): OdFolder => {
     const items = n.items.filter((i) => !ids.has(i.id));
-    const children = n.children.map(walk).filter((c) => c.total > 0);
-    return { ...n, items, children, count: items.length, total: items.length + children.reduce((s, c) => s + c.total, 0) };
+    const music = (n.music ?? []).filter((i) => !ids.has(i.id));
+    const children = n.children.map(walk).filter((c) => c.total > 0 || (c.music?.length ?? 0) > 0 || c.children.length > 0);
+    return { ...n, items, music, children, count: items.length, total: items.length + children.reduce((s, c) => s + c.total, 0) };
   };
   return walk(root);
 }

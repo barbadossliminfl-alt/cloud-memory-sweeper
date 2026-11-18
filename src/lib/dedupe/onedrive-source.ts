@@ -10,7 +10,7 @@ export async function scanOneDrive(
   onProgress: (done: number, total: number, name: string) => void,
 ): Promise<MediaItem[]> {
   const token = (await supabase.auth.getSession()).data.session?.access_token ?? "";
-  const jobs = folders.flatMap((f) => f.items.map((it) => ({ it, path: `${f.path}/${it.name}` })));
+  const jobs = folders.flatMap((f) => f.items.filter((it) => it.kind !== "audio").map((it) => ({ it, path: `${f.path}/${it.name}` })));
   const out: MediaItem[] = [];
   let i = 0, done = 0;
   await Promise.all(
@@ -28,7 +28,7 @@ export async function scanOneDrive(
           if (res.ok) ({ phash, cropHashes, width: tw, height: th } = await hashImage(await res.blob()));
         } catch { /* exact-match only */ }
         out.push({
-          id: it.id, name: it.name, path, kind: it.kind, size: it.size, modified: it.modified,
+          id: it.id, name: it.name, path, kind: it.kind === "video" ? "video" : "image", size: it.size, modified: it.modified,
           width: it.width || tw, height: it.height || th, duration: it.duration,
           phash, cropHashes, digest: it.hash, capturedAt: it.capturedAt, camera: it.camera,
           previewUrl: it.kind === "video" ? `/api/onedrive/content/${encodeURIComponent(it.id)}?t=${encodeURIComponent(token)}` : `${thumb}&size=big`,
@@ -56,7 +56,7 @@ export async function loadOneDriveTree(onFound: (found: number) => void): Promis
     for (const id of page.removed) { items.delete(id); folders.delete(id); }
     for (const f of page.folders) { folders.set(f.id, f); items.delete(f.id); }
     for (const it of page.items) items.set(it.id, it);
-    onFound(items.size);
+    onFound([...items.values()].filter((item) => item.kind !== "audio").length);
     cursor = page.next;
   } while (cursor);
   return buildOneDriveTree([...folders.values()], [...items.values()]);

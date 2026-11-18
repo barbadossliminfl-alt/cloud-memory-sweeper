@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
+- Keep music in a separate OneDrive tree collection so library browsing can include audio without changing photo/video duplicate-search counts; reuse the shared media viewer and date-sorting helpers for full-library browsing.
 - Load the OneDrive popup helper only inside createClientOnlyFn via dynamic import; its browser-only module must not enter SSR imports.
 - Duplicate detection runs in the browser (src/lib/dedupe): dHash perceptual hashes + partial SHA-256; keeps scans fast and files never leave the PC.
 - Each photo source exposes MediaItem with its own `remove()` so review/delete UI stays source-agnostic.

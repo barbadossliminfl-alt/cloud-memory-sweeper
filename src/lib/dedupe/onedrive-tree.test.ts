@@ -4,6 +4,12 @@ import { buildOneDriveTree } from "./onedrive-tree";
 const item = (id: string, parentId: string) => ({ id, parentId, name: `${id}.jpg`, size: 1, modified: 0, kind: "image" as const, width: 0, height: 0, hash: id, downloadUrl: "" });
 
 describe("buildOneDriveTree", () => {
+  it("keeps music separately without including it in photo/video duplicate counts", () => {
+    const tree = buildOneDriveTree([{ id: "R", name: "root", parentId: null, root: true }], [item("photo", "R"), { ...item("song", "R"), name: "song.mp3", kind: "audio" }]);
+    expect(tree.total).toBe(1);
+    expect(tree.items.map((it) => it.id)).toEqual(["photo"]);
+    expect(tree.music?.map((it) => it.id)).toEqual(["song"]);
+  });
   it("nests folders by parent and drops folders without photos or videos", () => {
     const tree = buildOneDriveTree(
       [

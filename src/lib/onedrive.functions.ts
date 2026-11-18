@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { graph, graphJson } from "./onedrive.server";
+import { AUDIO_EXTENSION } from "./media-library";
 
 export interface OdItem {
   id: string;
@@ -9,7 +10,7 @@ export interface OdItem {
   modified: number;
   capturedAt?: number;
   camera?: string;
-  kind: "image" | "video";
+  kind: "image" | "video" | "audio";
   width: number;
   height: number;
   duration?: number;
@@ -22,6 +23,7 @@ export interface OdFolder {
   name: string;
   children: OdFolder[];
   items: OdItem[];
+  music?: OdItem[];
   count: number;
   total: number;
 }
@@ -45,11 +47,12 @@ function toItem(g: GraphItem): OdItem | null {
   // Only real photo/video files by extension (mime types alone also match icons, SVGs, PSDs…).
   const isVid = VID.test(g.name);
   const isImg = !isVid && IMG.test(g.name);
-  if (!isVid && !isImg) return null;
+  const isAudio = AUDIO_EXTENSION.test(g.name);
+  if (!isVid && !isImg && !isAudio) return null;
   const h = g.file.hashes;
   return {
     id: g.id, name: g.name, size: g.size, modified: Date.parse(g.lastModifiedDateTime),
-    kind: isVid ? "video" : "image",
+    kind: isVid ? "video" : isAudio ? "audio" : "image",
     ...(g.photo?.takenDateTime && Number.isFinite(Date.parse(g.photo.takenDateTime)) ? { capturedAt: Date.parse(g.photo.takenDateTime) } : {}),
     ...(g.photo?.cameraModel ? { camera: `${g.photo.cameraMake ?? ""} ${g.photo.cameraModel}`.trim() } : {}),
     width: (isVid ? g.video?.width : g.image?.width) ?? 0,
@@ -87,7 +90,7 @@ export const oneDriveDeltaPage = createServerFn({ method: "POST" })
       if (g.deleted) { removed.push(g.id); continue; }
       const parentId = g.parentReference?.id ?? null;
       if (g.folder || g.root) folders.push({ id: g.id, name: g.name, parentId, root: !!g.root });
-      else { const it = parentId ? toItem(g) : null; if (it) items.push({ ...it, parentId: parentId! }); else removed.push(g.id); }
+      else { const it = parentId ? toItem(g) : null; if (it && parentId) items.push({ ...it, parentId }); else removed.push(g.id); }
     }
     const link = page["@odata.nextLink"];
     return { folders, items, removed, next: link ? link.replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : null };

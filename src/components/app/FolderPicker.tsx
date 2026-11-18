@@ -13,8 +13,15 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse 
   const [showTree, setShowTree] = useState(false);
   const everything = sel.size === all.length;
   const [stack, setStack] = useState<T[]>([]);
+  const [library, setLibrary] = useState(false);
   const viewing = stack[stack.length - 1] ?? null;
   const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
+  const loadLibrary = useCallback(async () => {
+    if (!browse) return [];
+    const result: BrowseItem[] = [];
+    for (const folder of all) result.push(...await browse(folder));
+    return result;
+  }, [all, browse]);
 
   const toggle = (n: TreeNode, on: boolean) => {
     const next = new Set(sel);
@@ -50,6 +57,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse 
     );
   };
 
+  if (library) return <MediaBrowser title="Entire library" library load={loadLibrary} onBack={() => setLibrary(false)} />;
   if (viewing) return (
     <MediaBrowser
       title={viewing.name}
@@ -71,7 +79,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse 
           <Button variant="ghost"
             key={o.t}
             onClick={() => {
-              if (o.k) { toggle(root, true); setShowTree(false); }
+              if (o.k) { setLibrary(true); }
               else { setShowTree(true); }
             }}
             aria-expanded={o.k ? undefined : showTree}

@@ -1,22 +1,35 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Play, Pause, Square, Volume2, VolumeX, Maximize, X, Loader2, Folder } from "lucide-react";
+import { ArrowLeft, Play, Pause, Square, Volume2, VolumeX, Maximize, X, Loader2, Folder, Music, Image, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { filterLibrary, monthSections, type LibraryKind } from "@/lib/media-library";
 
-export interface BrowseItem { id: string; name: string; kind: "image" | "video"; thumb: string; full: string }
+export interface BrowseItem { id: string; name: string; kind: LibraryKind; thumb: string; full: string; modified?: number; capturedAt?: number }
 export interface Subfolder { key: string; name: string; count: number }
 
-export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder }: { title: string; load: () => Promise<BrowseItem[]>; onBack: () => void; subfolders?: Subfolder[]; onOpenSubfolder?: (key: string) => void }) {
+export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder, library = false }: { title: string; load: () => Promise<BrowseItem[]>; onBack: () => void; subfolders?: Subfolder[]; onOpenSubfolder?: (key: string) => void; library?: boolean }) {
   const [items, setItems] = useState<BrowseItem[] | null>(null);
   const [open, setOpen] = useState<BrowseItem | null>(null);
-  useEffect(() => { let live = true; setItems(null); load().then((r) => live && setItems(r)).catch(() => live && setItems([])); return () => { live = false; }; }, [load]);
+  const [kind, setKind] = useState<LibraryKind | "all">("all");
+  const [limit, setLimit] = useState(120);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { let live = true; setItems(null); setFailed(false); load().then((r) => live && setItems(r)).catch(() => { if (live) { setItems([]); setFailed(true); } }); return () => { live = false; }; }, [load]);
+  const filtered = useMemo(() => filterLibrary(items ?? [], kind), [items, kind]);
+  const sections = useMemo(() => library ? monthSections(filtered.slice(0, limit)) : [{ key: "folder", year: "", month: "", items: filtered.slice(0, limit) }], [filtered, library, limit]);
 
   return (
     <div className="mx-auto max-w-6xl animate-rise px-6 py-10">
-      <button onClick={onBack} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back to folders</button>
+      <Button variant="ghost" onClick={onBack} className="mb-6 gap-1.5 text-muted-foreground"><ArrowLeft className="size-4" />Back to folders</Button>
+      {library && <div className="mb-6 grid grid-cols-3 gap-2" aria-label="Media filters">
+        {([{ kind: "image", label: "Images", icon: Image }, { kind: "video", label: "Videos", icon: Film }, { kind: "audio", label: "Music", icon: Music }] as const).map((filter) => (
+          <Button key={filter.kind} variant={kind === filter.kind ? "default" : "outline"} aria-pressed={kind === filter.kind} onClick={() => { setKind((previous) => previous === filter.kind ? "all" : filter.kind); setLimit(120); }}>
+            <filter.icon className="size-4" />{filter.label}
+          </Button>
+        ))}
+      </div>}
       <h2 className="text-3xl font-bold">{title}</h2>
-      <p className="mt-1 text-muted-foreground">{items ? `${items.length.toLocaleString()} photos & videos in this folder` : "Loading…"}</p>
+      <p className="mt-1 text-muted-foreground">{items ? `${filtered.length.toLocaleString()} ${kind === "image" ? "images" : kind === "video" ? "videos" : kind === "audio" ? "music files" : "media files"}` : "Loading…"}</p>
       {!!subfolders?.length && (
         <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
           {subfolders.map((f) => (
@@ -31,20 +44,25 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder 
           ))}
         </div>
       )}
-      {!items ? <Loader2 className="mx-auto mt-16 size-8 animate-spin text-primary" /> : (
-        <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
-          {items.map((it) => (
+      {failed && <p role="alert" className="mt-6 text-destructive">Couldn't open these files. Return to folders and try again.</p>}
+      {items && !filtered.length && !failed && <p className="mt-12 text-center text-muted-foreground">No {kind === "all" ? "media" : kind === "audio" ? "music" : kind === "video" ? "video" : "image"} files found.</p>}
+      {!items ? <Loader2 className="mx-auto mt-16 size-8 animate-spin text-primary" /> : sections.map((section) => (
+        <section key={section.key} className="mt-8">
+        {library && <h3 className="mb-3 flex items-baseline gap-3"><span className="text-xl font-semibold">{section.year}</span><span className="text-sm text-muted-foreground">{section.month}</span></h3>}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
+          {section.items.map((it) => (
             <Button variant="ghost" key={it.id} onClick={() => setOpen(it)} title={it.name} aria-label={`Open ${it.name}`} className="group relative aspect-square h-auto w-full overflow-hidden rounded-xl bg-muted p-0 ring-primary transition hover:ring-2">
-              <img src={it.thumb} alt={it.name} loading="lazy" className="size-full object-cover transition group-hover:scale-105" />
-              {it.kind === "video" && (
+              {it.kind === "audio" ? <span className="flex size-full flex-col items-center justify-between p-3"><Music className="size-6 text-primary" /><span className="w-full truncate text-xs">{it.name}</span></span> : <img src={it.thumb} alt={it.name} loading="lazy" className="size-full object-cover transition group-hover:scale-105" />}
+              {it.kind !== "image" && (
                 <span className="absolute inset-0 grid place-items-center">
                   <span className="grid size-11 place-items-center rounded-full bg-background/70 backdrop-blur"><Play className="ml-0.5 size-5 fill-foreground" /></span>
                 </span>
               )}
             </Button>
           ))}
-        </div>
-      )}
+        </div></section>
+      ))}
+      {filtered.length > limit && <Button variant="outline" className="mt-6 w-full" onClick={() => setLimit((n) => n + 120)}>Show more · {Math.min(limit, filtered.length).toLocaleString()} of {filtered.length.toLocaleString()}</Button>}
       {open && <Viewer item={open} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -84,7 +102,7 @@ function Viewer({ item, onClose }: { item: BrowseItem; onClose: () => void }) {
         <div className="relative min-h-0 flex-1 bg-background">
           {item.kind === "image"
             ? <img src={item.full} alt={item.name} className="size-full object-contain" />
-            : <VideoPlayer src={item.full} poster={item.thumb} />}
+            : <VideoPlayer src={item.full} poster={item.thumb} audio={item.kind === "audio"} />}
         </div>
         <span className="pointer-events-none absolute bottom-1 right-1 text-[10px] text-muted-foreground">⇲</span>
       </div>
@@ -94,9 +112,9 @@ function Viewer({ item, onClose }: { item: BrowseItem; onClose: () => void }) {
 
 const fmt = (s: number) => (isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
 
-function VideoPlayer({ src, poster }: { src: string; poster: string }) {
+function VideoPlayer({ src, poster, audio = false }: { src: string; poster: string; audio?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const v = useRef<HTMLVideoElement>(null);
+  const v = useRef<HTMLMediaElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(0);
@@ -116,14 +134,14 @@ function VideoPlayer({ src, poster }: { src: string; poster: string }) {
 
   return (
     <div ref={box} className="flex size-full flex-col bg-background">
-      <video
-        ref={v} src={src} poster={poster} playsInline preload="metadata" onClick={toggle}
+      {audio ? <div className="flex min-h-0 flex-1 items-center justify-center"><Music className="size-24 text-primary" /><audio ref={(el) => { v.current = el; }} src={src} preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} onLoadedMetadata={(e) => setDur(e.currentTarget.duration)} onError={() => setErr(true)} /></div> : <video
+        ref={(el) => { v.current = el; }} src={src} poster={poster} playsInline preload="metadata" onClick={toggle}
         className="min-h-0 flex-1 object-contain"
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
         onError={() => setErr(true)}
-      />
-      {err && <p className="px-4 py-1 text-center text-xs text-destructive">This video couldn't be played in the browser.</p>}
+      />}
+      {err && <p className="px-4 py-1 text-center text-xs text-destructive">This {audio ? "audio file" : "video"} couldn't be played in the browser.</p>}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-card px-3 py-2">
         <Button variant="ghost" size="icon" className="size-8" onClick={toggle} aria-label={playing ? "Pause" : "Play"}>{playing ? <Pause className="size-4" /> : <Play className="size-4" />}</Button>
         <Button variant="ghost" size="icon" className="size-8" onClick={stop} aria-label="Stop"><Square className="size-4" /></Button>
@@ -146,7 +164,7 @@ function VideoPlayer({ src, poster }: { src: string; poster: string }) {
           if (!el || x === undefined) return;
           el.volume = x; el.muted = false; setMuted(false); setVol(x);
         }} />
-        <Button variant="ghost" size="icon" className="size-8" aria-label="Full screen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : box.current?.requestFullscreen())}><Maximize className="size-4" /></Button>
+        {!audio && <Button variant="ghost" size="icon" className="size-8" aria-label="Full screen" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : box.current?.requestFullscreen())}><Maximize className="size-4" /></Button>}
       </div>
     </div>
   );
