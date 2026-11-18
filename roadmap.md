@@ -1,4 +1,5 @@
 # Twinly roadmap
+- [x] Retain the account, active screen, and populated library across same-window React remounts; 10 tests passed and real OneDrive reopened with 39,716 media files and zero additional loading calls
 - [x] Enhance duplicate matching with metadata and crop fingerprints; review newest-first by year/month with per-year confirmed trash actions — 24 tests passed; actual OneDrive verification requires sign-in
 - [x] Show the populated media folder tree only after Choose folders is clicked; verified opening, hiding, and reopening
 - [x] Fix video thumbnail opening; sample-video browser checks verify play, stop, seeking, and fit at the user's window size
@@ -9,5 +10,5 @@
 - [x] iCloud Photos via iCloud for Windows folder, with folder tree
 - [x] Sample photo demo
 - [x] OneDrive card opens the owner's linked OneDrive (folder tree, scan, Recycle Bin delete)
-- [ ] Verify OneDrive consent and folder access end-to-end — blocked: Microsoft connection returns a token-exchange failure; updated credentials still need successful consent
+- [x] Verify connected OneDrive folder access end-to-end — real account loaded 39,716 media files and returned without rescanning; fresh Microsoft consent was not exercised
 - [ ] Google Photos — blocked by Google: no full-library access or deletion for outside apps

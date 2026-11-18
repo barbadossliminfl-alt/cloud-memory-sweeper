@@ -35,7 +35,7 @@ use the editor.
 - Each photo source exposes MediaItem with its own `remove()` so review/delete UI stays source-agnostic.
 - OneDrive is per user: visitors sign in with Microsoft (Cloud auth), then grant OneDrive via the App User Connector; encrypted keys live in app_user_connections and all Graph calls go through src/lib/onedrive.server.ts with the user id. Thumbnails are proxied same-origin and authorized by the session token.
 - OneDrive folder tree is loaded via Graph drive delta, one page per server call looped from the browser; avoids per-folder crawls that hang on large drives and hit Worker request limits.
-- Keep each service's populated tree and pending load in the window-local library-session hook; service switching reuses data without persisting private account contents across launches.
+- Keep populated trees, pending loads, and the active screen in a window-owned library session (not a component-owned ref); React remounts must reuse them without persisting private data to disk. Run startup security cleanup once per window so remounts cannot race sign-in.
 - Portal media viewer windows to document.body so animated or transformed gallery containers cannot displace the fixed player outside the viewport.
 - Duplicate matching uses browser crop fingerprints and optional capture/camera metadata only with visual evidence; metadata alone cannot establish identity.
 - Year review assigns each complete duplicate group to the recommended file's capture date (modified date fallback), avoiding split groups and repeated trash actions across pages.

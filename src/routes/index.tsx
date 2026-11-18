@@ -23,7 +23,7 @@ import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
 import { removeFromTree } from "@/lib/dedupe/onedrive-tree";
-import { useLibrarySessions } from "@/hooks/use-library-sessions";
+import { useLibrarySessions, useLibraryWindowState, initializeLibraryWindowOnce } from "@/hooks/use-library-sessions";
 import { oneDriveStatus, disconnectOneDrive } from "@/lib/onedrive-auth.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
@@ -54,18 +54,18 @@ const connectOneDriveWithPopup = createClientOnlyFn(async () => {
 });
 
 function Index() {
-  const [step, setStep] = useState<Step>("connect");
-  const [connected, setConnected] = useState<SourceId[]>([]);
-  const [root, setRoot] = useState<TreeNode | null>(null);
-  const [source, setSource] = useState<SourceId>("icloud");
-  const [progress, setProgress] = useState({ done: 0, total: 0, current: "" });
-  const [groups, setGroups] = useState<DuplicateGroup[]>([]);
-  const [trashName, setTrashName] = useState("the Recycle Bin");
+  const [step, setStep] = useLibraryWindowState<Step>("step", "connect");
+  const [connected, setConnected] = useLibraryWindowState<SourceId[]>("connected", []);
+  const [root, setRoot] = useLibraryWindowState<TreeNode | null>("root", null);
+  const [source, setSource] = useLibraryWindowState<SourceId>("source", "icloud");
+  const [progress, setProgress] = useLibraryWindowState("progress", { done: 0, total: 0, current: "" });
+  const [groups, setGroups] = useLibraryWindowState<DuplicateGroup[]>("groups", []);
+  const [trashName, setTrashName] = useLibraryWindowState("trashName", "the Recycle Bin");
   const [result, setResult] = useState({ count: 0, bytes: 0, failed: 0 });
 
   // null = unknown yet; tracks whether this person has granted OneDrive access.
-  const [od, setOd] = useState<{ signedIn: boolean; connected: boolean; email?: string | undefined } | null>(null);
-  const [needAllow, setNeedAllow] = useState(false);
+  const [od, setOd] = useLibraryWindowState<{ signedIn: boolean; connected: boolean; email?: string | undefined } | null>("od", null);
+  const [needAllow, setNeedAllow] = useLibraryWindowState("needAllow", false);
   // Each service retains its own populated library while other services are opened.
   const libraries = useLibrarySessions();
   // Window-style controls: minimize collapses the app to a bar; enlarge toggles full screen.
@@ -105,22 +105,27 @@ function Index() {
 
   useEffect(() => {
     // Closing the app ends the session: a fresh launch (no per-window marker) signs out of the cloud account.
-    const freshLaunch = !sessionStorage.getItem("cb-open");
-    sessionStorage.setItem("cb-open", "1");
-    const start = freshLaunch
-      ? supabase.auth.getSession().then(async ({ data }) => {
+    const start = initializeLibraryWindowOnce(async () => {
+      const freshLaunch = !sessionStorage.getItem("cb-open");
+      sessionStorage.setItem("cb-open", "1");
+      if (freshLaunch) {
+        await supabase.auth.getSession().then(async ({ data }) => {
           if (!data.session) return;
           try { await disconnectOneDrive(); } catch { /* ignore */ }
           await supabase.auth.signOut();
-        })
-      : Promise.resolve();
+         });
+      }
+    });
+    let active = true;
     start.then(refreshOd).then((st) => {
+      if (!active) return;
       // Returning from a full-page Microsoft sign-in (published app).
       if (sessionStorage.getItem("od-continue")) {
         sessionStorage.removeItem("od-continue");
         if (st?.connected) void openOneDrive(); else if (st?.signedIn) setNeedAllow(true);
       }
     });
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -176,6 +181,9 @@ function Index() {
 
   const pick = async (id: SourceId) => {
     if (id === "onedrive") {
+      const cached = libraries.get("onedrive");
+      if (cached && od?.signedIn) { showOdTree(cached); return; }
+      await initializeLibraryWindowOnce(async () => {});
       if (!od?.signedIn) { await signInMicrosoft(); return; }
       if (!od.connected) { await allowOneDrive(); return; }
       await openOneDrive();
@@ -306,10 +314,10 @@ function Index() {
             <X className="size-4" />
           </Button>
         </div>
-        <button onClick={() => { setGroups([]); setStep("connect"); }} className="flex items-center gap-2.5">
+        <Button variant="ghost" onClick={() => { setGroups([]); setStep("connect"); }} className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-4" /></span>
           <span className="font-display text-lg font-semibold">Cloud Breeze</span>
-        </button>
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Settings" className="rounded-full">
