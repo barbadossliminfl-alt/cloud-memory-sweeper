@@ -23,6 +23,7 @@ import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
 import { removeFromTree } from "@/lib/dedupe/onedrive-tree";
+import { saveOdTree, loadOdTree, clearLibraryCache } from "@/lib/library-cache";
 import { useLibrarySessions, useLibraryWindowState, initializeLibraryWindowOnce } from "@/hooks/use-library-sessions";
 import { oneDriveStatus, disconnectOneDrive } from "@/lib/onedrive-auth.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -89,6 +90,7 @@ function Index() {
     setSource("onedrive");
     setTrashName("the OneDrive Recycle Bin");
     setStep("folders");
+    sessionStorage.setItem("cb-od-open", "1");
   };
 
   const refreshOd = async () => {
@@ -109,6 +111,7 @@ function Index() {
       const freshLaunch = !sessionStorage.getItem("cb-open");
       sessionStorage.setItem("cb-open", "1");
       if (freshLaunch) {
+        await clearLibraryCache();
         await supabase.auth.getSession().then(async ({ data }) => {
           if (!data.session) return;
           try { await disconnectOneDrive(); } catch { /* ignore */ }
@@ -117,8 +120,16 @@ function Index() {
       }
     });
     let active = true;
-    start.then(refreshOd).then((st) => {
+    start.then(refreshOd).then(async (st) => {
       if (!active) return;
+      // Page reload in the same tab: restore the already-read OneDrive library instead of re-reading it.
+      if (st?.connected && sessionStorage.getItem("cb-od-open") && !libraries.get("onedrive")) {
+        const { data } = await supabase.auth.getSession();
+        const uid = data.session?.user.id;
+        const tree = uid ? await loadOdTree(uid) : undefined;
+        if (!active) return;
+        if (tree) { libraries.set("onedrive", tree); setConnected((c) => [...new Set([...c, "onedrive" as SourceId])]); showOdTree(tree); return; }
+      }
       // Returning from a full-page Microsoft sign-in (published app).
       if (sessionStorage.getItem("od-continue")) {
         sessionStorage.removeItem("od-continue");
@@ -139,6 +150,8 @@ function Index() {
         setProgress({ done: n, total: 0, current: `Found ${n.toLocaleString()} photos & videos so far…` })));
       setConnected((c) => [...new Set([...c, "onedrive" as SourceId])]);
       showOdTree(r);
+      const uid = (await supabase.auth.getSession()).data.session?.user.id;
+      if (uid) void saveOdTree(uid, r);
     } catch (e) {
       if (String(e).includes("ONEDRIVE_NOT_CONNECTED")) { setOd((o) => o && { ...o, connected: false }); setNeedAllow(true); }
       else toast.error("Couldn't open OneDrive. Please try again.");
@@ -259,6 +272,8 @@ function Index() {
     if (source === "onedrive" && odTree) {
       const updated = removeFromTree(odTree, gone);
       libraries.set("onedrive", updated); setRoot(updated);
+      const uid = (await supabase.auth.getSession()).data.session?.user.id;
+      if (uid) void saveOdTree(uid, updated);
     }
     return [...gone];
   };
@@ -269,6 +284,7 @@ function Index() {
     if (source === "onedrive" && odTree && od?.connected !== false) { showOdTree(odTree); return; }
     setRoot(null);
     setStep("connect");
+    sessionStorage.removeItem("cb-od-open");
   };
 
   const logoutOneDrive = async () => {
@@ -276,6 +292,8 @@ function Index() {
     await supabase.auth.signOut();
     setOd({ signedIn: false, connected: false });
     libraries.clear("onedrive");
+    sessionStorage.removeItem("cb-od-open");
+    void clearLibraryCache();
     setConnected((c) => c.filter((s) => s !== "onedrive"));
     if (source === "onedrive") {
       setGroups([]);
@@ -315,7 +333,7 @@ function Index() {
             <X className="size-4" />
           </Button>
         </div>
-        <Button variant="ghost" onClick={() => { setGroups([]); setStep("connect"); }} className="flex items-center gap-2.5">
+        <Button variant="ghost" onClick={() => { setGroups([]); setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} className="flex items-center gap-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-4" /></span>
           <span className="font-display text-lg font-semibold">Cloud Breeze</span>
         </Button>
@@ -354,7 +372,7 @@ function Index() {
         </div>
       )}
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
-      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} onBack={() => setStep("connect")} />}
+      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
       {step === "scanning" && <ScanScreen {...progress} title={progress.current.startsWith("Found") || progress.current.startsWith("Opening") ? "Opening your OneDrive…" : undefined} />}
       {step === "review" && <ReviewScreen groups={groups} trashName={trashName} onConfirm={doDelete} onRestart={restart} />}
       {step === "done" && (
