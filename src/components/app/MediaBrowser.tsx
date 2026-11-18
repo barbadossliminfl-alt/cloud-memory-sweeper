@@ -121,6 +121,11 @@ function VideoPlayer({ src, poster, audio = false }: { src: string; poster: stri
   const [vol, setVol] = useState(1);
   const [muted, setMuted] = useState(false);
   const [err, setErr] = useState(false);
+  // Chrome/Edge can play the sound of iPhone HEVC .MOV files but not the picture; fall back to OneDrive's own player.
+  const [fallback, setFallback] = useState(false);
+  const preview = !audio && src.includes("/api/onedrive/content/") ? src.replace("/api/onedrive/content/", "/api/onedrive/preview/") : null;
+  const checkPicture = (el: HTMLVideoElement) => { if (preview && el.videoWidth === 0) { el.pause(); setFallback(true); } };
+  if (fallback && preview) return <iframe title="Video" src={preview} allow="autoplay; fullscreen" allowFullScreen className="size-full border-0 bg-background" />;
   const toggle = () => {
     const el = v.current;
     if (!el) return;
@@ -139,7 +144,8 @@ function VideoPlayer({ src, poster, audio = false }: { src: string; poster: stri
         className="min-h-0 flex-1 object-contain"
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
-        onError={() => setErr(true)}
+        onLoadedData={(e) => checkPicture(e.currentTarget)}
+        onError={() => (preview ? setFallback(true) : setErr(true))}
       />}
       {err && <p className="px-4 py-1 text-center text-xs text-destructive">This {audio ? "audio file" : "video"} couldn't be played in the browser.</p>}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-card px-3 py-2">

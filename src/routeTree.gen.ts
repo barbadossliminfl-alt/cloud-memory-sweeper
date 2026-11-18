@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiOauthOnedriveReturnRouteImport } from './routes/api/oauth/onedrive/return'
 import { Route as ApiOnedriveContentIdRouteImport } from './routes/api/onedrive/content.$id'
+import { Route as ApiOnedrivePreviewIdRouteImport } from './routes/api/onedrive/preview.$id'
 import { Route as ApiOnedriveThumbIdRouteImport } from './routes/api/onedrive/thumb.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const ApiOnedriveContentIdRoute = ApiOnedriveContentIdRouteImport.update({
   path: '/api/onedrive/content/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOnedrivePreviewIdRoute = ApiOnedrivePreviewIdRouteImport.update({
+  id: '/api/onedrive/preview/$id',
+  path: '/api/onedrive/preview/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiOnedriveThumbIdRoute = ApiOnedriveThumbIdRouteImport.update({
   id: '/api/onedrive/thumb/$id',
   path: '/api/onedrive/thumb/$id',
@@ -39,12 +45,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/oauth/onedrive/return': typeof ApiOauthOnedriveReturnRoute
   '/api/onedrive/content/$id': typeof ApiOnedriveContentIdRoute
+  '/api/onedrive/preview/$id': typeof ApiOnedrivePreviewIdRoute
   '/api/onedrive/thumb/$id': typeof ApiOnedriveThumbIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/oauth/onedrive/return': typeof ApiOauthOnedriveReturnRoute
   '/api/onedrive/content/$id': typeof ApiOnedriveContentIdRoute
+  '/api/onedrive/preview/$id': typeof ApiOnedrivePreviewIdRoute
   '/api/onedrive/thumb/$id': typeof ApiOnedriveThumbIdRoute
 }
 export interface FileRoutesById {
@@ -52,6 +60,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/api/oauth/onedrive/return': typeof ApiOauthOnedriveReturnRoute
   '/api/onedrive/content/$id': typeof ApiOnedriveContentIdRoute
+  '/api/onedrive/preview/$id': typeof ApiOnedrivePreviewIdRoute
   '/api/onedrive/thumb/$id': typeof ApiOnedriveThumbIdRoute
 }
 export interface FileRouteTypes {
@@ -60,18 +69,21 @@ export interface FileRouteTypes {
     | '/'
     | '/api/oauth/onedrive/return'
     | '/api/onedrive/content/$id'
+    | '/api/onedrive/preview/$id'
     | '/api/onedrive/thumb/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/api/oauth/onedrive/return'
     | '/api/onedrive/content/$id'
+    | '/api/onedrive/preview/$id'
     | '/api/onedrive/thumb/$id'
   id:
     | '__root__'
     | '/'
     | '/api/oauth/onedrive/return'
     | '/api/onedrive/content/$id'
+    | '/api/onedrive/preview/$id'
     | '/api/onedrive/thumb/$id'
   fileRoutesById: FileRoutesById
 }
@@ -79,6 +91,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiOauthOnedriveReturnRoute: typeof ApiOauthOnedriveReturnRoute
   ApiOnedriveContentIdRoute: typeof ApiOnedriveContentIdRoute
+  ApiOnedrivePreviewIdRoute: typeof ApiOnedrivePreviewIdRoute
   ApiOnedriveThumbIdRoute: typeof ApiOnedriveThumbIdRoute
 }
 
@@ -105,6 +118,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOnedriveContentIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/onedrive/preview/$id': {
+      id: '/api/onedrive/preview/$id'
+      path: '/api/onedrive/preview/$id'
+      fullPath: '/api/onedrive/preview/$id'
+      preLoaderRoute: typeof ApiOnedrivePreviewIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/onedrive/thumb/$id': {
       id: '/api/onedrive/thumb/$id'
       path: '/api/onedrive/thumb/$id'
@@ -119,6 +139,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiOauthOnedriveReturnRoute: ApiOauthOnedriveReturnRoute,
   ApiOnedriveContentIdRoute: ApiOnedriveContentIdRoute,
+  ApiOnedrivePreviewIdRoute: ApiOnedrivePreviewIdRoute,
   ApiOnedriveThumbIdRoute: ApiOnedriveThumbIdRoute,
 }
 export const routeTree = rootRouteImport
