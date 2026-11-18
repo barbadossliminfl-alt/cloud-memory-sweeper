@@ -82,7 +82,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
       <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders. Click a folder name to see what's inside.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
-        {[{ k: true, t: "Entire library", d: `${root.total.toLocaleString()} photos & videos` }, { k: false, t: "Choose folders", d: "Browse your media folders" }].map((o) => (
+        {[{ k: true, t: "Entire library", d: "Scan everything" }, { k: false, t: "Choose folders", d: "Browse your media folders" }].map((o) => (
           <Button variant="ghost"
             key={o.t}
             onClick={() => {
