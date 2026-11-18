@@ -1,9 +1,12 @@
 export type LibraryKind = "image" | "video" | "audio";
-export interface DatedMedia { id: string; kind: LibraryKind; modified?: number; capturedAt?: number }
+export interface DatedMedia { id: string; kind: LibraryKind; modified?: number; capturedAt?: number; createdAt?: number }
 
 export function mediaDate(item: DatedMedia) {
-  const value = item.capturedAt ?? item.modified;
-  return value !== undefined && Number.isFinite(value) ? value : 0;
+  // Original capture date wins; never substitute an upload/last-edit date.
+  for (const value of [item.capturedAt, item.createdAt]) {
+    if (value !== undefined && Number.isFinite(value) && value > 0) return value;
+  }
+  return 0;
 }
 
 export function filterLibrary<T extends DatedMedia>(items: T[], kind: LibraryKind | "all") {
@@ -13,13 +16,15 @@ export function filterLibrary<T extends DatedMedia>(items: T[], kind: LibraryKin
 
 export function monthSections<T extends DatedMedia>(items: T[]) {
   const sections: { key: string; year: string; month: string; items: T[] }[] = [];
+  // Reuse one formatter and format only once per month, not once per file.
+  const formatter = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC" });
   for (const item of items) {
-    const date = new Date(mediaDate(item));
-    const year = mediaDate(item) ? String(date.getUTCFullYear()) : "Undated";
-    const month = mediaDate(item) ? date.toLocaleString("en", { month: "long", timeZone: "UTC" }) : "";
-    const key = `${year}-${month}`;
+    const timestamp = mediaDate(item);
+    const date = new Date(timestamp);
+    const year = timestamp ? String(date.getUTCFullYear()) : "Undated";
+    const key = timestamp ? `${year}-${date.getUTCMonth()}` : "Undated";
     let section = sections.at(-1);
-    if (section?.key !== key) { section = { key, year, month, items: [] }; sections.push(section); }
+    if (section?.key !== key) { section = { key, year, month: timestamp ? formatter.format(date) : "", items: [] }; sections.push(section); }
     section.items.push(item);
   }
   return sections;

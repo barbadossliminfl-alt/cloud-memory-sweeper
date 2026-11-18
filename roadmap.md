@@ -1,4 +1,6 @@
 # Twinly roadmap
+- [x] Resolve Entire Library freezing: batch cached-tree mapping, stable loader, reused month formatter; real 40,394-file OneDrive opened under one second, year/month and filters responded, reopening made zero extra server calls
+- [x] Sort Entire Library by original capture metadata, then filesystem creation metadata; files without either stay Undated; sorting and library regression tests passed, automatic build OK
 - [x] Open Entire library without duplicate scanning; date-sorted thumbnails and image/video/music filters; real OneDrive showed 2,916 videos and 678 music files, with verified audio play/stop; 38 tests passed and build OK
 - [x] Upgrade dependency resolutions for source-map-js (1.2.2), seroval (1.8.1), js-yaml (4.3.2), and zod (4.6.7), plus patched Vite (8.3.8); automatic build OK and 30 tests passed
 - [ ] Complete remaining dependency security fixes — blocked: @tanstack/react-start and @tanstack/router-plugin still resolve picomatch 4.0.7; registry has no version above 4.0.7. drizzle-kit retains esbuild 0.18.20 through the latest @esbuild-kit/core-utils pinned range; cannot refresh to a fixed release without forcing a transitive version

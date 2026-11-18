@@ -9,6 +9,7 @@ export interface OdItem {
   size: number;
   modified: number;
   capturedAt?: number;
+  createdAt?: number;
   camera?: string;
   kind: "image" | "video" | "audio";
   width: number;
@@ -30,7 +31,7 @@ export interface OdFolder {
 
 const IMG = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|tiff?|dng|raw|cr2|nef|arw)$/i;
 const VID = /\.(mp4|mov|m4v|avi|mkv|webm|wmv|3gp)$/i;
-const SELECT = "id,name,size,lastModifiedDateTime,folder,file,image,photo,video,@microsoft.graph.downloadUrl";
+const SELECT = "id,name,size,lastModifiedDateTime,fileSystemInfo,folder,file,image,photo,video,@microsoft.graph.downloadUrl";
 
 interface GraphItem {
   id: string; name: string; size: number; lastModifiedDateTime: string;
@@ -38,6 +39,7 @@ interface GraphItem {
   file?: { mimeType?: string; hashes?: { sha1Hash?: string; quickXorHash?: string; sha256Hash?: string } };
   image?: { width?: number; height?: number };
   photo?: { takenDateTime?: string; cameraMake?: string; cameraModel?: string };
+  fileSystemInfo?: { createdDateTime?: string };
   video?: { width?: number; height?: number; duration?: number };
   "@microsoft.graph.downloadUrl"?: string;
 }
@@ -54,6 +56,7 @@ function toItem(g: GraphItem): OdItem | null {
     id: g.id, name: g.name, size: g.size, modified: Date.parse(g.lastModifiedDateTime),
     kind: isVid ? "video" : isAudio ? "audio" : "image",
     ...(g.photo?.takenDateTime && Number.isFinite(Date.parse(g.photo.takenDateTime)) ? { capturedAt: Date.parse(g.photo.takenDateTime) } : {}),
+    ...(g.fileSystemInfo?.createdDateTime && Number.isFinite(Date.parse(g.fileSystemInfo.createdDateTime)) ? { createdAt: Date.parse(g.fileSystemInfo.createdDateTime) } : {}),
     ...(g.photo?.cameraModel ? { camera: `${g.photo.cameraMake ?? ""} ${g.photo.cameraModel}`.trim() } : {}),
     width: (isVid ? g.video?.width : g.image?.width) ?? 0,
     height: (isVid ? g.video?.height : g.image?.height) ?? 0,

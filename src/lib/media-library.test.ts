@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { AUDIO_EXTENSION, filterLibrary, monthSections } from "./media-library";
+import { AUDIO_EXTENSION, filterLibrary, mediaDate, monthSections } from "./media-library";
 
 const items = [
-  { id: "old", kind: "image" as const, modified: Date.parse("2024-12-02") },
-  { id: "song", kind: "audio" as const, modified: Date.parse("2026-03-02") },
-  { id: "clip", kind: "video" as const, modified: Date.parse("2026-11-02") },
+  { id: "old", kind: "image" as const, createdAt: Date.parse("2024-12-02") },
+  { id: "song", kind: "audio" as const, createdAt: Date.parse("2026-03-02") },
+  { id: "clip", kind: "video" as const, createdAt: Date.parse("2026-11-02") },
   { id: "photo", kind: "image" as const, capturedAt: Date.parse("2025-06-02"), modified: Date.parse("2026-11-10") },
 ];
 describe("Entire media library", () => {
-  it("sorts by descending year then month using capture date before modification date", () => {
+  it("sorts by descending year then month using original capture or creation metadata", () => {
     expect(filterLibrary(items, "all").map((it) => it.id)).toEqual(["clip", "song", "photo", "old"]);
     expect(monthSections(filterLibrary(items, "all")).map((section) => [section.year, section.month])).toEqual([["2026", "November"], ["2026", "March"], ["2025", "June"], ["2024", "December"]]);
   });
@@ -18,5 +18,19 @@ describe("Entire media library", () => {
   it("recognizes music formats without accepting non-media files", () => {
     expect(["a.mp3", "a.FLAC", "a.m4a", "a.wav"].every((name) => AUDIO_EXTENSION.test(name))).toBe(true);
     expect(AUDIO_EXTENSION.test("notes.pdf")).toBe(false);
+  });
+  it("formats month names once per month for a 40,000-file library", () => {
+    const large = Array.from({ length: 40000 }, (_, i) => ({ id: String(i), kind: "image" as const, createdAt: Date.UTC(2026, i % 12, 1) }));
+    const sorted = filterLibrary(large, "all");
+    const sections = monthSections(sorted);
+    expect(sections).toHaveLength(12);
+    expect(sections[0]?.month).toBe("December");
+    expect(sections[11]?.month).toBe("January");
+    expect(sections.reduce((count, section) => count + section.items.length, 0)).toBe(40000);
+  });
+  it.each(["image", "video", "audio"] as const)("uses original metadata for %s instead of upload or edit dates", (kind) => {
+    expect(mediaDate({ id: "capture", kind, capturedAt: Date.UTC(2020, 1, 2), createdAt: Date.UTC(2024, 1, 2), modified: Date.UTC(2026, 1, 2) })).toBe(Date.UTC(2020, 1, 2));
+    expect(mediaDate({ id: "creation", kind, createdAt: Date.UTC(2021, 2, 3), modified: Date.UTC(2026, 1, 2) })).toBe(Date.UTC(2021, 2, 3));
+    expect(mediaDate({ id: "unknown", kind, modified: Date.UTC(2026, 1, 2) })).toBe(0);
   });
 });

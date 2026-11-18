@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 describe("Video browsing", () => {
   it("filters music and opens audio with play, stop, and seeking", async () => {
     render(<MediaBrowser library title="Entire library" onBack={() => {}} load={async () => [
-      { id: "song", name: "song.mp3", kind: "audio", thumb: "", full: "song.mp3", modified: Date.parse("2026-11-01") },
+      { id: "song", name: "song.mp3", kind: "audio", thumb: "", full: "song.mp3", createdAt: Date.parse("2026-11-01") },
       { id: "photo", name: "photo.jpg", kind: "image", thumb: "photo.jpg", full: "photo.jpg" },
     ]} />);
     await screen.findByRole("button", { name: "Open song.mp3" });

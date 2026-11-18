@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClientOnlyFn } from "@tanstack/react-start";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Copy, Settings, ExternalLink, LogOut, Minus, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -228,21 +228,22 @@ function Index() {
     } catch { toast.error("Couldn't finish the duplicate search. Please try again."); setStep("folders"); }
   };
 
-  const browse = async (n: TreeNode) => {
+  const browse = useCallback(async (n: TreeNode, folders?: TreeNode[]) => {
+    const nodes = folders ?? [n];
     if (source === "onedrive") {
       const t = encodeURIComponent((await supabase.auth.getSession()).data.session?.access_token ?? "");
-      return [...(n as OdFolder).items, ...((n as OdFolder).music ?? [])].map((it) => {
+      return nodes.flatMap((folder) => [...(folder as OdFolder).items, ...((folder as OdFolder).music ?? [])]).map((it) => {
         const id = encodeURIComponent(it.id);
-        return { id: it.id, name: it.name, kind: it.kind, modified: it.modified, ...(it.capturedAt !== undefined ? { capturedAt: it.capturedAt } : {}), thumb: it.kind === "audio" ? "" : `/api/onedrive/thumb/${id}?t=${t}`, full: it.kind !== "image" ? `/api/onedrive/content/${id}?t=${t}` : `/api/onedrive/thumb/${id}?t=${t}&size=big` };
+        return { id: it.id, name: it.name, kind: it.kind, modified: it.modified, ...(it.capturedAt !== undefined ? { capturedAt: it.capturedAt } : {}), ...(it.createdAt !== undefined ? { createdAt: it.createdAt } : {}), thumb: it.kind === "audio" ? "" : `/api/onedrive/thumb/${id}?t=${t}`, full: it.kind !== "image" ? `/api/onedrive/content/${id}?t=${t}` : `/api/onedrive/thumb/${id}?t=${t}&size=big` };
       });
     }
-    return Promise.all((n as FolderNode).files.map(async (f) => {
+    return Promise.all(nodes.flatMap((folder) => (folder as FolderNode).files.map((f) => ({ f, path: folder.path }))).map(async ({ f, path }) => {
       const file = await f.handle.getFile();
       const url = URL.createObjectURL(file);
       const kind = /\.(mp4|mov|m4v|avi|mkv|webm|wmv|3gp)$/i.test(f.handle.name) ? "video" as const : "image" as const;
-      return { id: `${n.path}/${f.handle.name}`, name: f.handle.name, kind, modified: file.lastModified, thumb: kind === "image" ? url : "", full: url };
+      return { id: `${path}/${f.handle.name}`, name: f.handle.name, kind, modified: file.lastModified, thumb: kind === "image" ? url : "", full: url };
     }));
-  };
+  }, [source]);
 
   const runDemo = async () => {
     setStep("scanning");
@@ -365,7 +366,7 @@ function Index() {
         </div>
       )}
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
-      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
+      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} browseLibrary={browse} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
       {step === "scanning" && <ScanScreen {...progress} title={progress.current.startsWith("Found") || progress.current.startsWith("Opening") ? "Opening your OneDrive…" : undefined} />}
       {step === "review" && <ReviewScreen groups={groups} trashName={trashName} onConfirm={doDelete} onRestart={restart} />}
       {step === "done" && (

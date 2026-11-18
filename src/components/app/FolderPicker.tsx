@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { flattenTree as flatten, type TreeNode } from "@/lib/dedupe/sources";
 import { cn } from "@/lib/utils";
 
-export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse }: { root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string; browse?: (n: T) => Promise<BrowseItem[]> }) {
+export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse, browseLibrary }: { root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string; browse?: (n: T) => Promise<BrowseItem[]>; browseLibrary?: (root: T, folders: T[]) => Promise<BrowseItem[]> }) {
   const all = useMemo(() => flatten(root), [root]);
   const [sel, setSel] = useState<Set<string>>(() => new Set(all.map((n) => n.path)));
   const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
@@ -16,12 +16,19 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse 
   const [library, setLibrary] = useState(false);
   const viewing = stack[stack.length - 1] ?? null;
   const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
+  const libraryCache = useMemo(() => ({ pending: undefined as Promise<BrowseItem[]> | undefined }), [root, browse, browseLibrary]);
   const loadLibrary = useCallback(async () => {
     if (!browse) return [];
-    const result: BrowseItem[] = [];
-    for (const folder of all) result.push(...await browse(folder));
-    return result;
-  }, [all, browse]);
+    libraryCache.pending ??= (async () => {
+      if (browseLibrary) return browseLibrary(root, all);
+      const result: BrowseItem[] = [];
+      for (const folder of all) {
+        for (const item of await browse(folder)) result.push(item);
+      }
+      return result;
+    })().catch((error: unknown) => { libraryCache.pending = undefined; throw error; });
+    return libraryCache.pending;
+  }, [all, browse, browseLibrary, root, libraryCache]);
 
   const toggle = (n: TreeNode, on: boolean) => {
     const next = new Set(sel);

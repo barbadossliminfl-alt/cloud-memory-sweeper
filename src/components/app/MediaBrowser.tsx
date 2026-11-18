@@ -6,7 +6,7 @@ import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { filterLibrary, monthSections, type LibraryKind } from "@/lib/media-library";
 
-export interface BrowseItem { id: string; name: string; kind: LibraryKind; thumb: string; full: string; modified?: number; capturedAt?: number }
+export interface BrowseItem { id: string; name: string; kind: LibraryKind; thumb: string; full: string; modified?: number; capturedAt?: number; createdAt?: number }
 export interface Subfolder { key: string; name: string; count: number }
 
 export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder, library = false }: { title: string; load: () => Promise<BrowseItem[]>; onBack: () => void; subfolders?: Subfolder[]; onOpenSubfolder?: (key: string) => void; library?: boolean }) {
@@ -49,8 +49,8 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
             <SelectContent>{months.filter((m) => m.year === page.year).map((m) => <SelectItem key={m.key} value={m.key}>{m.month || "Undated"} · {m.items.length}</SelectItem>)}</SelectContent>
           </Select>
           <div className="ml-auto flex gap-2">
-            <Button variant="outline" size="sm" disabled={pageIndex === 0} onClick={() => goTo(months[pageIndex - 1]!.key)}><ChevronLeft className="size-4" />Newer</Button>
-            <Button variant="outline" size="sm" disabled={pageIndex >= months.length - 1} onClick={() => goTo(months[pageIndex + 1]!.key)}>Older<ChevronRight className="size-4" /></Button>
+            <Button variant="outline" size="sm" disabled={pageIndex === 0} onClick={() => { const month = months[pageIndex - 1]; if (month) goTo(month.key); }}><ChevronLeft className="size-4" />Newer</Button>
+            <Button variant="outline" size="sm" disabled={pageIndex >= months.length - 1} onClick={() => { const month = months[pageIndex + 1]; if (month) goTo(month.key); }}>Older<ChevronRight className="size-4" /></Button>
           </div>
         </div>
       )}
