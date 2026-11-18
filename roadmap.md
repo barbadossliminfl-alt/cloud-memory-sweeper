@@ -1,4 +1,6 @@
 # Twinly roadmap
+- [x] Upgrade dependency resolutions for source-map-js (1.2.2), seroval (1.8.1), js-yaml (4.3.2), and zod (4.6.7), plus patched Vite (8.3.8); automatic build OK and 30 tests passed
+- [ ] Complete remaining dependency security fixes — blocked: @tanstack/react-start and @tanstack/router-plugin still resolve picomatch 4.0.7; registry has no version above 4.0.7. drizzle-kit retains esbuild 0.18.20 through the latest @esbuild-kit/core-utils pinned range; cannot refresh to a fixed release without forcing a transitive version
 - [x] Retain the account, active screen, and populated library across same-window React remounts; 10 tests passed and real OneDrive reopened with 39,716 media files and zero additional loading calls
 - [x] Enhance duplicate matching with metadata and crop fingerprints; review newest-first by year/month with per-year confirmed trash actions — 24 tests passed; actual OneDrive verification requires sign-in
 - [x] Show the populated media folder tree only after Choose folders is clicked; verified opening, hiding, and reopening
