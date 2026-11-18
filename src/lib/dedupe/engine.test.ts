@@ -62,3 +62,19 @@ describe("dedupe engine", () => {
     expect(pickBest([item({ id: "c", name: "IMG (1).jpg" }), item({ id: "o", name: "IMG.jpg" })]).id).toBe("o");
   });
 });
+
+import { visualCandidates as vc } from "./engine";
+describe("visualCandidates", () => {
+  it("selects edited copies and same-minute shots but skips unrelated and byte-identical files", () => {
+    const items = [
+      { name: "IMG_1234.jpg", kind: "image" as const, digest: "a" },
+      { name: "IMG_1234 (1).jpg", kind: "image" as const, digest: "b" },
+      { name: "beach.jpg", kind: "image" as const, digest: "c", capturedAt: 1_000_000 },
+      { name: "other.jpg", kind: "image" as const, digest: "d", capturedAt: 1_030_000 },
+      { name: "lonely.jpg", kind: "image" as const, digest: "e", capturedAt: 9_000_000 },
+      { name: "SAME_0001.jpg", kind: "image" as const, digest: "z" },
+      { name: "SAME_0001 copy.jpg", kind: "image" as const, digest: "z" },
+    ];
+    expect([...vc(items)].sort()).toEqual([0, 1, 2, 3]);
+  });
+});

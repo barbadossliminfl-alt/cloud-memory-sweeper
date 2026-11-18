@@ -21,6 +21,40 @@ function relatedMetadata(a: MediaItem, b: MediaItem) {
   const sameCapture = (a.capturedAt ?? 0) > 0 && a.capturedAt === b.capturedAt && (!a.camera || !b.camera || a.camera === b.camera);
   return sameName || sameCapture;
 }
+/**
+ * Picks items worth a visual check: same base name, or captured within a minute of each other.
+ * Files whose only relatives are byte-identical copies are skipped (exact matching already groups them).
+ */
+export function visualCandidates<T extends Pick<MediaItem, "name" | "kind" | "capturedAt" | "digest">>(items: T[], windowMs = 60_000): Set<number> {
+  const out = new Set<number>();
+  const mark = (ids: number[]) => {
+    if (ids.length < 2) return;
+    const digests = new Set(ids.map((i) => items[i]?.digest));
+    if (digests.size < 2) return;
+    ids.forEach((i) => out.add(i));
+  };
+  const byName = new Map<string, number[]>();
+  items.forEach((it, i) => {
+    const n = originalName(it.name);
+    if (n.length < 4) return;
+    const key = `${it.kind}:${n}`;
+    const list = byName.get(key) ?? [];
+    list.push(i); byName.set(key, list);
+  });
+  byName.forEach(mark);
+  for (const kind of ["image", "video"] as const) {
+    const dated = items.map((it, i) => ({ t: it.capturedAt ?? 0, i, kind: it.kind })).filter((x) => x.t > 0 && x.kind === kind).sort((a, b) => a.t - b.t);
+    let start = 0;
+    for (let end = 1; end <= dated.length; end++) {
+      const cur = dated[end], prev = dated[end - 1];
+      if (!cur || !prev || cur.t - prev.t > windowMs) {
+        mark(dated.slice(start, end).map((x) => x.i));
+        start = end;
+      }
+    }
+  }
+  return out;
+}
 function validHash(hash: string) { return /^[a-f0-9]{16}$/i.test(hash); }
 function informative(hash: string) { const bits = hamming(hash, "0000000000000000"); return bits >= 8 && bits <= 56; }
 function similar(a: MediaItem, b: MediaItem): boolean {

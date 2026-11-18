@@ -3,6 +3,7 @@ import type { MediaItem } from "./types";
 import { supabase } from "@/integrations/supabase/client";
 import { trashOneDriveItems, oneDriveDeltaPage, type OdFolder, type OdDeltaFolder, type OdDeltaPage } from "@/lib/onedrive.functions";
 import { buildOneDriveTree } from "./onedrive-tree";
+import { visualCandidates } from "./engine";
 
 /** Analyse OneDrive photos/videos via their thumbnails (no full downloads → fast). */
 export async function scanOneDrive(
@@ -10,7 +11,10 @@ export async function scanOneDrive(
   onProgress: (done: number, total: number, name: string) => void,
 ): Promise<MediaItem[]> {
   const token = (await supabase.auth.getSession()).data.session?.access_token ?? "";
-  const jobs = folders.flatMap((f) => f.items.filter((it) => it.kind !== "audio").map((it) => ({ it, path: `${f.path}/${it.name}` })));
+  const all = folders.flatMap((f) => f.items.filter((it) => it.kind !== "audio").map((it) => ({ it, path: `${f.path}/${it.name}` })));
+  // Exact copies are grouped from OneDrive's own checksums; only likely edits/crops need a thumbnail.
+  const wanted = visualCandidates(all.map(({ it }) => ({ name: it.name, kind: it.kind === "video" ? "video" as const : "image" as const, capturedAt: it.capturedAt, digest: it.hash })));
+  const jobs = all.map((job, idx) => ({ ...job, visual: wanted.has(idx) }));
   const out: MediaItem[] = [];
   let i = 0, done = 0;
   await Promise.all(
@@ -18,12 +22,12 @@ export async function scanOneDrive(
       while (i < jobs.length) {
         const job = jobs[i++];
         if (!job) break;
-        const { it, path } = job;
-        onProgress(done, jobs.length, it.name);
+        const { it, path, visual } = job;
+        if (visual) onProgress(done, jobs.length, it.name);
         const thumb = `/api/onedrive/thumb/${encodeURIComponent(it.id)}?t=${encodeURIComponent(token)}`;
         let phash: string[] = [], tw = 0, th = 0;
         let cropHashes: string[] = [];
-        try {
+        if (visual) try {
           const res = await fetch(thumb);
           if (res.ok) ({ phash, cropHashes, width: tw, height: th } = await hashImage(await res.blob()));
         } catch { /* exact-match only */ }
