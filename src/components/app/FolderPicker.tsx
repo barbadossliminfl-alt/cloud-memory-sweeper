@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, RefreshCw } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { NewFolderDialog, ConfirmTrash } from "./FileActions";
@@ -8,6 +8,8 @@ import { toast } from "sonner";
 /** Cloud file operations the folder tree can perform; the owner updates the tree after each. */
 export interface TreeFileOps<T> {
   trashName: string;
+  /** Re-reads the cloud so changes made outside the app show up. */
+  refresh?: () => Promise<void>;
   createFolder: (parent: T, name: string) => Promise<void>;
   deleteFolder: (folder: T) => Promise<void>;
   deleteFiles: (ids: string[]) => Promise<void>;
@@ -37,6 +39,15 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
   const [clip, setClip] = useState<{ mode: "cut" | "copy"; ids: string[] } | null>(null);
   const [newIn, setNewIn] = useState<T | null>(null);
   const [trashFolder, setTrashFolder] = useState<T | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const sync = async () => {
+    if (!ops?.refresh || syncing) return;
+    setSyncing(true);
+    const id = toast.loading("Checking OneDrive for updates…");
+    try { await ops.refresh(); toast.success("Up to date with your cloud", { id }); }
+    catch (e) { toast.error((e as Error).message || "Couldn't check for updates.", { id }); }
+    finally { setSyncing(false); }
+  };
   const attempt = async (f: () => Promise<void>, ok: string) => { try { await f(); toast.success(ok); } catch (e) { toast.error((e as Error).message || "That didn't work. Please try again."); throw e; } };
   const pasteInto = async (dest: T) => {
     if (!clip || !ops) return;
@@ -141,7 +152,12 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
 
   return (
     <div className="mx-auto max-w-2xl animate-rise px-6 py-12">
-      <button onClick={onBack} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
+        {ops?.refresh && <Button variant="outline" size="sm" onClick={() => void sync()} disabled={syncing}>
+          <RefreshCw className={cn("size-4", syncing && "animate-spin")} />{syncing ? "Syncing…" : "Sync / Check for Cloud Updates"}
+        </Button>}
+      </div>
       <h2 className="text-3xl font-bold">Crowded in here! Let's make some room.</h2>
       <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders. Click a folder name to see what's inside. Right-click a folder (or tap ⋯) to cut, copy, paste, delete or add folders.</p>
 

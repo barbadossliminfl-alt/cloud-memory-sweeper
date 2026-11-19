@@ -258,6 +258,10 @@ function Index() {
     if (uid) void saveOdTree(uid, next);
   };
   const odOps: TreeFileOps<TreeNode> = {
+    refresh: async () => {
+      const fresh = await loadOneDriveTree(() => {});
+      await updateOdTree(() => fresh);
+    },
     trashName: "the OneDrive Recycle Bin",
     createFolder: async (parent, name) => {
       const f = await createOneDriveFolder({ data: { parentId: (parent as OdFolder).id, name } });
@@ -295,7 +299,7 @@ function Index() {
       } else {
         const r = await copyOneDriveItems({ data });
         if (r.failed.length) throw new Error("Couldn't copy that folder.");
-        toast("The copied folder will appear in the tree after your next OneDrive refresh.");
+        toast("The copied folder will appear in the tree after your next sync.");
       }
     },
   };
