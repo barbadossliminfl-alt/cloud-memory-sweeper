@@ -39,3 +39,15 @@ it("retains exact-match data without hashing an unavailable video poster", async
   expect(items.every((item) => item.phash.length === 0)).toBe(true);
   expect(hashImage).not.toHaveBeenCalled();
 });
+
+it("stops fetching previews the moment the search is cancelled", async () => {
+  const six: OdFolder = { id: "root", name: "OneDrive", path: "OneDrive", count: 6, total: 6, children: [], items:
+    Array.from({ length: 6 }, (_, i) => ({ id: `f${i}`, name: i ? `clip (${i}).mp4` : "clip.mp4", kind: "video" as const, hash: `h${i}`, size: 100, width: 10, height: 10, modified: 0, downloadUrl: "" })) };
+  const ac = new AbortController();
+  const fetcher = vi.fn().mockImplementation(async () => { ac.abort(); return new Response("image"); });
+  vi.stubGlobal("fetch", fetcher);
+  vi.mocked(hashImage).mockResolvedValue({ phash: ["1234567890abcdef"], cropHashes: [], width: 10, height: 10 });
+  const items = await scanOneDrive([six], vi.fn(), ac.signal);
+  expect(fetcher.mock.calls.length).toBeLessThan(6);
+  expect(items.length).toBeLessThan(6);
+});

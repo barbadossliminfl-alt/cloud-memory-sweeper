@@ -1,4 +1,10 @@
-export function ScanScreen({ done, total, current, title }: { done: number; total: number; current: string; title?: string | undefined }) {
+import { Loader2, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+export function ScanScreen({ done, total, current, title, onCancel, cancelling }: {
+  done: number; total: number; current: string; title?: string | undefined;
+  onCancel?: (() => void) | undefined; cancelling?: boolean | undefined;
+}) {
   const loading = !!title && !total;
   const pct = total ? Math.round((done / total) * 100) : 0;
   const R = 92, C = 2 * Math.PI * R;
@@ -20,6 +26,11 @@ export function ScanScreen({ done, total, current, title }: { done: number; tota
         </div>
         <h2 className="mt-8 text-2xl font-semibold">{title ?? "Looking for duplicates…"}</h2>
         <p className="mt-2 h-5 max-w-sm truncate text-sm text-muted-foreground">{current || "Comparing photos and videos"}</p>
+        {onCancel && (
+          <Button variant="outline" size="lg" className="mt-8" disabled={cancelling} onClick={onCancel}>
+            {cancelling ? <><Loader2 className="size-4 animate-spin" />Cancelling…</> : <><X className="size-4" />Cancel search</>}
+          </Button>
+        )}
       </div>
     </div>
   );

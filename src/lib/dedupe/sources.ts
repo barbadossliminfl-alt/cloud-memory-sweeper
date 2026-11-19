@@ -54,12 +54,12 @@ export function flatten(n: FolderNode): FolderNode[] {
   return [n, ...n.children.flatMap(flatten)];
 }
 
-async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>, tick: () => void) {
+async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>, tick: () => void, signal?: AbortSignal) {
   const out: R[] = [];
   let i = 0;
   await Promise.all(
     Array.from({ length: Math.min(n, items.length) }, async () => {
-      while (i < items.length) {
+      while (i < items.length && !signal?.aborted) {
         const t = items[i++]!;
         out.push(await fn(t));
         tick();
@@ -98,6 +98,7 @@ export async function analyzeFile(
 export async function scanFolders(
   folders: FolderNode[],
   onProgress: (done: number, total: number, name: string) => void,
+  signal?: AbortSignal,
 ): Promise<MediaItem[]> {
   const jobs = folders.flatMap((f) => f.files.map((x) => ({ ...x, path: f.path })));
   let done = 0;
@@ -110,14 +111,16 @@ export async function scanFolders(
       return analyzeFile(file, `${j.path}/${file.name}`, () => j.dir.removeEntry(j.handle.name));
     },
     () => onProgress(++done, jobs.length, ""),
+    signal,
   );
 }
 
 /** Demo library built from bundled photos with realistic duplicate variants. */
-export async function buildDemoLibrary(srcs: string[], onProgress: (d: number, t: number, n: string) => void) {
+export async function buildDemoLibrary(srcs: string[], onProgress: (d: number, t: number, n: string) => void, signal?: AbortSignal) {
   const variants: { name: string; blob: Blob }[] = [];
   const names = ["Beach_sunset", "Puppy_leaves", "Mountain_lake", "Birthday_cake"];
   for (let i = 0; i < srcs.length; i++) {
+    if (signal?.aborted) break;
     const original = await (await fetch(srcs[i]!)).blob();
     const bmp = await createImageBitmap(original);
     const make = async (scale: number, q: number, filter = "none") => {
@@ -137,6 +140,7 @@ export async function buildDemoLibrary(srcs: string[], onProgress: (d: number, t
   let done = 0;
   const items: MediaItem[] = [];
   for (const v of variants) {
+    if (signal?.aborted) break;
     onProgress(done, variants.length, v.name);
     const f = new File([v.blob], v.name, { type: "image/jpeg", lastModified: Date.now() - done * 86400000 });
     items.push(await analyzeFile(f, `Pictures/Camera Roll/${v.name}`, async () => {}));

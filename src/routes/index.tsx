@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClientOnlyFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Copy, Settings, ExternalLink, LogOut, Minus, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -69,6 +69,10 @@ function Index() {
   const [groups, setGroups] = useLibraryWindowState<DuplicateGroup[]>("groups", []);
   const [trashName, setTrashName] = useLibraryWindowState("trashName", "the Recycle Bin");
   const [result, setResult] = useState({ count: 0, bytes: 0, failed: 0 });
+  // A running duplicate search can be cancelled; opening a library is one continuous read and cannot.
+  const scanAbort = useRef<AbortController | null>(null);
+  const [scanRunning, setScanRunning] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   // null = unknown yet; tracks whether this person has granted OneDrive access.
   const [od, setOd] = useLibraryWindowState<{ signedIn: boolean; connected: boolean; email?: string | undefined } | null>("od", null);
@@ -226,14 +230,37 @@ function Index() {
     }
   };
 
+  // Cancelling stops the search immediately and returns to wherever it was started from.
+  const cancelledScan = () => {
+    setScanRunning(false);
+    setCancelling(false);
+    toast("Duplicate search cancelled.", { description: "Nothing was deleted." });
+    setStep(root ? "folders" : "connect");
+  };
+  const cancelScan = () => { scanAbort.current?.abort(); setCancelling(true); };
+
   const runScan = async (folders: TreeNode[]) => {
+    const ac = new AbortController();
+    scanAbort.current = ac;
+    setScanRunning(true);
+    setCancelling(false);
     setStep("scanning");
     setProgress({ done: 0, total: 0, current: "" });
     try {
-      await finish(source === "onedrive"
-        ? await scanOneDrive(folders as OdFolder[], onProgress)
-        : await scanFolders(folders as FolderNode[], onProgress));
-    } catch { toast.error("Couldn't finish the duplicate search. Please try again."); setStep("folders"); }
+      const items = source === "onedrive"
+        ? await scanOneDrive(folders as OdFolder[], onProgress, ac.signal)
+        : await scanFolders(folders as FolderNode[], onProgress, ac.signal);
+      if (ac.signal.aborted) return cancelledScan();
+      await finish(items);
+      if (ac.signal.aborted) return cancelledScan();
+    } catch {
+      if (ac.signal.aborted) return cancelledScan();
+      toast.error("Couldn't finish the duplicate search. Please try again.");
+      setStep("folders");
+    } finally {
+      if (scanAbort.current === ac) scanAbort.current = null;
+      setScanRunning(false);
+    }
   };
 
   const browse = useCallback(async (n: TreeNode, folders?: TreeNode[]) => {
@@ -338,10 +365,22 @@ function Index() {
   };
 
   const runDemo = async () => {
+    const ac = new AbortController();
+    scanAbort.current = ac;
+    setScanRunning(true);
+    setCancelling(false);
     setStep("scanning");
     setTrashName("the Recycle Bin");
     setProgress({ done: 0, total: 0, current: "Preparing sample photos" });
-    await finish(await buildDemoLibrary([demo1, demo2, demo3, demo4], onProgress));
+    try {
+      const items = await buildDemoLibrary([demo1, demo2, demo3, demo4], onProgress, ac.signal);
+      if (ac.signal.aborted) return cancelledScan();
+      await finish(items);
+      if (ac.signal.aborted) return cancelledScan();
+    } finally {
+      if (scanAbort.current === ac) scanAbort.current = null;
+      setScanRunning(false);
+    }
   };
 
   const doDelete = async (items: MediaItem[]): Promise<string[]> => {
@@ -461,7 +500,7 @@ function Index() {
       )}
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
       {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} browseLibrary={browse} ops={source === "onedrive" ? odOps : undefined} smartTools={source === "onedrive" ? smartTools : undefined} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
-      {step === "scanning" && <ScanScreen {...progress} title={progress.current.startsWith("Found") || progress.current.startsWith("Opening") ? "Opening your OneDrive…" : undefined} />}
+      {step === "scanning" && <ScanScreen {...progress} onCancel={scanRunning ? cancelScan : undefined} cancelling={cancelling} title={progress.current.startsWith("Found") || progress.current.startsWith("Opening") ? "Opening your OneDrive…" : undefined} />}
       {step === "review" && <ReviewScreen groups={groups} trashName={trashName} onConfirm={doDelete} onRestart={restart} />}
       {step === "done" && (
         <div className="grid min-h-[75vh] animate-rise place-items-center px-6 text-center">

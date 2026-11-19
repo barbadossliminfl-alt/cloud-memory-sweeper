@@ -11,6 +11,7 @@ import { freshUrl } from "../fresh-token";
 export async function scanOneDrive(
   folders: OdFolder[],
   onProgress: (done: number, total: number, name: string) => void,
+  signal?: AbortSignal,
 ): Promise<MediaItem[]> {
   const token = (await supabase.auth.getSession()).data.session?.access_token ?? "";
   const all = folders.flatMap((f) => f.items.filter((it) => it.kind !== "audio").map((it) => ({ it, path: `${f.path}/${it.name}` })));
@@ -22,13 +23,14 @@ export async function scanOneDrive(
   let resumeAt = 0;
   const waitForOneDrive = async () => {
     while (resumeAt > Date.now()) {
+      if (signal?.aborted) return;
       onProgress(done, jobs.length, "OneDrive is busy — waiting to retry previews…");
       await new Promise((resolve) => setTimeout(resolve, resumeAt - Date.now()));
     }
   };
   await Promise.all(
     Array.from({ length: Math.min(3, jobs.length) }, async () => {
-      while (i < jobs.length) {
+      while (i < jobs.length && !signal?.aborted) {
         const job = jobs[i++];
         if (!job) break;
         const { it, path, visual } = job;
@@ -39,7 +41,7 @@ export async function scanOneDrive(
         if (visual) try {
           for (let attempt = 0; attempt < 3; attempt++) {
             await waitForOneDrive();
-            const res = await fetch(freshUrl(thumb) ?? thumb, { signal: AbortSignal.timeout(20000) });
+            const res = await fetch(freshUrl(thumb) ?? thumb, { signal: fetchSignal(signal, 20000) });
             if (res.status === 429) {
               resumeAt = Math.max(resumeAt, Date.now() + oneDriveRetrySeconds(res.headers) * 1000);
               continue;
@@ -81,6 +83,18 @@ export async function loadOneDriveTree(onFound: (found: number) => void): Promis
     cursor = page.next;
   } while (cursor);
   return buildOneDriveTree([...folders.values()], [...items.values()]);
+}
+
+/** Combines the user's cancel signal with a per-request timeout, so cancelling stops work at once. */
+function fetchSignal(signal: AbortSignal | undefined, ms: number): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+  if (!signal) return timeout;
+  if (signal.aborted) return signal;
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  timeout.addEventListener("abort", stop, { once: true });
+  signal.addEventListener("abort", stop, { once: true });
+  return controller.signal;
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
