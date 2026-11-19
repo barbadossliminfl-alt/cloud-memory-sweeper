@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { NewFolderDialog, ConfirmTrash } from "./FileActions";
 import { toast } from "sonner";
 
@@ -73,12 +74,21 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
   const chosen = all.filter((n) => sel.has(n.path));
   const fileCount = chosen.reduce((s, n) => s + n.count, 0);
 
+  const menuItems = (n: T, Item: typeof DropdownMenuItem) => !ops ? null : (<>
+              <Item onSelect={() => setNewIn(n as T)}>New folder inside</Item>
+              {clip && <Item onSelect={() => void pasteInto(n as T).catch(() => {})}>Paste {clip.ids.length} here</Item>}
+              {ops.pasteFolder && n.path !== root.path && <Item onSelect={() => { setFolderClip({ mode: "cut", folder: n as T }); toast(`${n.name} cut — right-click a folder to paste`); }}>Cut folder</Item>}
+              {ops.pasteFolder && n.path !== root.path && <Item onSelect={() => { setFolderClip({ mode: "copy", folder: n as T }); toast(`${n.name} copied — right-click a folder to paste`); }}>Copy folder</Item>}
+              {folderClip && <Item onSelect={() => void pasteFolderInto(n as T).catch(() => {})}>Paste folder "{folderClip.folder.name}" here</Item>}
+              {n.path !== root.path && <Item className="text-destructive" onSelect={() => setTrashFolder(n as T)}>Delete folder</Item>}
+  </>);
   const Row = ({ n, depth }: { n: TreeNode; depth: number }) => {
     const isOpen = open.has(n.path);
     const sub = flatten(n);
     const state = sub.every((c) => sel.has(c.path)) ? true : sub.some((c) => sel.has(c.path)) ? "indeterminate" : false;
     return (
       <>
+        <ContextMenu><ContextMenuTrigger asChild disabled={!ops}>
         <div className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-accent/60" style={{ paddingLeft: 8 + depth * 22 }}>
           <button
             className={cn("grid size-5 place-items-center text-muted-foreground transition-transform", !n.children.length && "invisible", isOpen && "rotate-90")}
@@ -96,15 +106,13 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
           {ops && <DropdownMenu>
             <DropdownMenuTrigger asChild><button className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Actions for ${n.name}`}><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setNewIn(n as T)}>New folder inside</DropdownMenuItem>
-              {clip && <DropdownMenuItem onSelect={() => void pasteInto(n as T).catch(() => {})}>Paste {clip.ids.length} here</DropdownMenuItem>}
-              {ops.pasteFolder && n.path !== root.path && <DropdownMenuItem onSelect={() => { setFolderClip({ mode: "cut", folder: n as T }); toast(`${n.name} cut — pick a folder's ⋯ menu to paste`); }}>Cut folder</DropdownMenuItem>}
-              {ops.pasteFolder && n.path !== root.path && <DropdownMenuItem onSelect={() => { setFolderClip({ mode: "copy", folder: n as T }); toast(`${n.name} copied — pick a folder's ⋯ menu to paste`); }}>Copy folder</DropdownMenuItem>}
-              {folderClip && <DropdownMenuItem onSelect={() => void pasteFolderInto(n as T).catch(() => {})}>Paste folder "{folderClip.folder.name}" here</DropdownMenuItem>}
-              {n.path !== root.path && <DropdownMenuItem className="text-destructive" onSelect={() => setTrashFolder(n as T)}>Delete folder</DropdownMenuItem>}
+              {menuItems(n as T, DropdownMenuItem)}
             </DropdownMenuContent>
           </DropdownMenu>}
         </div>
+        </ContextMenuTrigger>
+        {ops && <ContextMenuContent>{menuItems(n as T, ContextMenuItem as unknown as typeof DropdownMenuItem)}</ContextMenuContent>}
+        </ContextMenu>
         {isOpen && n.children.map((c) => <Row key={c.path} n={c} depth={depth + 1} />)}
       </>
     );
@@ -135,7 +143,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
     <div className="mx-auto max-w-2xl animate-rise px-6 py-12">
       <button onClick={onBack} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
       <h2 className="text-3xl font-bold">Crowded in here! Let's make some room.</h2>
-      <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders. Click a folder name to see what's inside.</p>
+      <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders. Click a folder name to see what's inside. Right-click a folder (or tap ⋯) to cut, copy, paste, delete or add folders.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
         {[{ k: true, t: "Entire library", d: "Scan everything" }, { k: false, t: "Choose folders", d: "Browse your media folders" }].map((o) => (
