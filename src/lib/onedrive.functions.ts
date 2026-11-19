@@ -198,3 +198,44 @@ export const copyOneDriveItems = createServerFn({ method: "POST" })
     }));
     return { copied, failed, pending };
   });
+
+/** Renames files in place; a clashing name gets a number added by OneDrive. */
+export const renameOneDriveItems = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { items: { id: string; name: string }[] }) => {
+    if (!Array.isArray(d?.items) || !d.items.length || d.items.length > 100) throw new Error("Invalid rename");
+    for (const it of d.items) {
+      if (typeof it?.id !== "string" || !ID.test(it.id) || typeof it.name !== "string" || !it.name.trim() || it.name.length > 200 || /["*:<>?/\\|]/.test(it.name)) throw new Error("Invalid file name");
+    }
+    return d;
+  })
+  .handler(async ({ data, context }) => {
+    const renamed: OdItem[] = []; const failed: string[] = [];
+    for (let i = 0; i < data.items.length; i += 6) {
+      await Promise.all(data.items.slice(i, i + 6).map(async ({ id, name }) => {
+        const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(id)}?@microsoft.graph.conflictBehavior=rename&$select=${ITEM_SELECT}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+        });
+        if (!res.ok) { console.error(`Rename failed [${res.status}]: ${await res.text()}`); failed.push(id); return; }
+        const it = toItem((await res.json()) as GraphItem);
+        if (it) renamed.push(it);
+      }));
+    }
+    return { renamed, failed };
+  });
+
+/** Restores files from the OneDrive Recycle Bin to where they were. */
+export const restoreOneDriveItems = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { ids: string[] }) => { if (!validIds(d?.ids)) throw new Error("Invalid ids"); return d; })
+  .handler(async ({ data, context }) => {
+    const restored: string[] = []; const failed: string[] = [];
+    for (let i = 0; i < data.ids.length; i += 6) {
+      await Promise.all(data.ids.slice(i, i + 6).map(async (id) => {
+        const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(id)}/restore`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        if (!res.ok) { console.error(`Restore failed [${res.status}]: ${await res.text()}`); failed.push(id); return; }
+        restored.push(id);
+      }));
+    }
+    return { restored, failed };
+  });

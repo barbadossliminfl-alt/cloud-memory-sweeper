@@ -23,7 +23,11 @@ import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
 import { removeFromTree, addFolderToTree, removeFolderFromTree, placeItemsInTree, moveFolderInTree } from "@/lib/dedupe/onedrive-tree";
-import { createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems } from "@/lib/onedrive.functions";
+import { createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems, renameOneDriveItems, restoreOneDriveItems } from "@/lib/onedrive.functions";
+import { updateItemsInTree } from "@/lib/dedupe/onedrive-tree";
+import type { SmartToolActions } from "@/components/app/SmartTools";
+import { placedItems } from "@/lib/smart-tools";
+import { recordTrashed, clearVault } from "@/lib/trash-vault";
 import type { TreeFileOps } from "@/components/app/FolderPicker";
 import { saveOdTree, loadOdTree, clearLibraryCache } from "@/lib/library-cache";
 import { useLibrarySessions, useLibraryWindowState, initializeLibraryWindowOnce } from "@/hooks/use-library-sessions";
@@ -275,7 +279,10 @@ function Index() {
     deleteFiles: async (ids) => {
       const failed = new Set<string>();
       for (let i = 0; i < ids.length; i += 200) (await trashOneDriveItems({ data: { ids: ids.slice(i, i + 200) } })).failed.forEach((x) => failed.add(x));
-      await updateOdTree((t) => removeFromTree(t, new Set(ids.filter((x) => !failed.has(x)))));
+      const gone = new Set(ids.filter((x) => !failed.has(x)));
+      const cur = (libraries.get("onedrive") ?? root) as OdFolder | null;
+      if (cur) recordTrashed(placedItems(cur).filter((i) => gone.has(i.id)).map((i) => ({ id: i.id, name: i.name, size: i.size })));
+      await updateOdTree((t) => removeFromTree(t, gone));
       if (failed.size) throw new Error(`${failed.size} file${failed.size === 1 ? "" : "s"} couldn't be deleted.`);
     },
     paste: async (ids, dest, mode) => {
@@ -304,6 +311,29 @@ function Index() {
     },
   };
 
+  const [odToken, setOdToken] = useState("");
+  useEffect(() => { if (source === "onedrive") void supabase.auth.getSession().then(({ data }) => setOdToken(encodeURIComponent(data.session?.access_token ?? ""))); }, [source, root]);
+  const smartTools: SmartToolActions = {
+    trashName: "the OneDrive Recycle Bin",
+    thumb: (id) => `/api/onedrive/thumb/${encodeURIComponent(id)}?t=${odToken}`,
+    trash: (ids) => odOps.deleteFiles(ids),
+    rename: async (items) => {
+      let done = 0, failed = 0;
+      for (let i = 0; i < items.length; i += 100) {
+        const r = await renameOneDriveItems({ data: { items: items.slice(i, i + 100) } });
+        done += r.renamed.length; failed += r.failed.length;
+        await updateOdTree((t) => updateItemsInTree(t, r.renamed));
+      }
+      if (failed) throw new Error(`Renamed ${done}; ${failed} couldn't be renamed.`);
+      return done;
+    },
+    restore: async (ids) => {
+      const restored: string[] = [];
+      for (let i = 0; i < ids.length; i += 200) restored.push(...(await restoreOneDriveItems({ data: { ids: ids.slice(i, i + 200) } })).restored);
+      return restored;
+    },
+  };
+
   const runDemo = async () => {
     setStep("scanning");
     setTrashName("the Recycle Bin");
@@ -321,6 +351,7 @@ function Index() {
         try { await item.remove(); gone.add(item.id); } catch { /* Retain failed files for retry. */ }
       }
     }));
+    if (source === "onedrive") recordTrashed(items.filter((i) => gone.has(i.id)).map((i) => ({ id: i.id, name: i.name, size: i.size })));
     const odTree = libraries.get("onedrive");
     if (source === "onedrive" && odTree) {
       const updated = removeFromTree(odTree, gone);
@@ -347,6 +378,7 @@ function Index() {
     libraries.clear("onedrive");
     sessionStorage.removeItem("cb-od-open");
     void clearLibraryCache();
+    clearVault();
     setConnected((c) => c.filter((s) => s !== "onedrive"));
     if (source === "onedrive") {
       setGroups([]);
@@ -425,7 +457,7 @@ function Index() {
         </div>
       )}
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
-      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} browseLibrary={browse} ops={source === "onedrive" ? odOps : undefined} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
+      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} browseLibrary={browse} ops={source === "onedrive" ? odOps : undefined} smartTools={source === "onedrive" ? smartTools : undefined} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
       {step === "scanning" && <ScanScreen {...progress} title={progress.current.startsWith("Found") || progress.current.startsWith("Opening") ? "Opening your OneDrive…" : undefined} />}
       {step === "review" && <ReviewScreen groups={groups} trashName={trashName} onConfirm={doDelete} onRestart={restart} />}
       {step === "done" && (

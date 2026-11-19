@@ -89,3 +89,11 @@ export function moveFolderInTree(root: OdFolder, folderId: string, destId: strin
   };
   return recount(walk(root));
 }
+
+/** Replaces files (matched by id) with their updated versions, e.g. after a rename. */
+export function updateItemsInTree(t: OdFolder, updated: import("@/lib/onedrive.functions").OdItem[]): OdFolder {
+  if (!updated.length) return t;
+  const byId = new Map(updated.map((i) => [i.id, i]));
+  const walk = (f: OdFolder): OdFolder => ({ ...f, items: f.items.map((i) => byId.get(i.id) ?? i), children: f.children.map(walk) });
+  return walk(t);
+}

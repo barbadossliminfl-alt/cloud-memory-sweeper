@@ -17,13 +17,15 @@ export interface TreeFileOps<T> {
   pasteFolder?: (folder: T, dest: T, mode: "cut" | "copy") => Promise<void>;
 }
 import { MediaBrowser, type BrowseItem } from "./MediaBrowser";
+import { SmartTools, type SmartToolActions } from "./SmartTools";
+import type { OdFolder } from "@/lib/onedrive.functions";
 import { ChevronRight, Folder, FolderOpen, ScanSearch, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { flattenTree as flatten, type TreeNode } from "@/lib/dedupe/sources";
 import { cn } from "@/lib/utils";
 
-export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse, browseLibrary, ops }: { ops?: TreeFileOps<T> | undefined; root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string; browse?: (n: T) => Promise<BrowseItem[]>; browseLibrary?: (root: T, folders: T[]) => Promise<BrowseItem[]> }) {
+export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse, browseLibrary, ops, smartTools }: { smartTools?: SmartToolActions | undefined; ops?: TreeFileOps<T> | undefined; root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string; browse?: (n: T) => Promise<BrowseItem[]>; browseLibrary?: (root: T, folders: T[]) => Promise<BrowseItem[]> }) {
   const all = useMemo(() => flatten(root), [root]);
   const [sel, setSel] = useState<Set<string>>(() => new Set(all.map((n) => n.path)));
   const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
@@ -35,6 +37,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
   const stack = stackPaths.map((p) => byPath.get(p)).filter((n): n is T => !!n);
   const setStack = (f: T[] | ((s: T[]) => T[])) => setStackPaths((typeof f === "function" ? f(stack) : f).map((n) => n.path));
   const [library, setLibrary] = useState(false);
+  const [tools, setTools] = useState(false);
   const viewing = stack[stack.length - 1] ?? null;
   const [clip, setClip] = useState<{ mode: "cut" | "copy"; ids: string[] } | null>(null);
   const [newIn, setNewIn] = useState<T | null>(null);
@@ -129,6 +132,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
     );
   };
 
+  if (tools && smartTools) return <SmartTools root={root as unknown as OdFolder} actions={smartTools} onBack={() => setTools(false)} />;
   if (library) return <MediaBrowser title="Entire library" library load={loadLibrary} onBack={() => setLibrary(false)} />;
   if (viewing) return (
     <MediaBrowser
@@ -161,7 +165,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
       <h2 className="text-3xl font-bold">Crowded in here! Let's make some room.</h2>
       <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders. Click a folder name to see what's inside. Right-click a folder (or tap ⋯) to cut, copy, paste, delete or add folders.</p>
 
-      <div className="mt-6 grid grid-cols-2 gap-3">
+      <div className={cn("mt-6 grid gap-3", smartTools ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2")}>
         {[{ k: true, t: "Entire library", d: "Browse everything" }, { k: false, t: "File Management", d: "Organize your media " }].map((o) => (
           <Button variant="ghost"
             key={o.t}
@@ -177,6 +181,10 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
             <div className="text-xs text-muted-foreground">{o.d}</div>
           </Button>
         ))}
+        {smartTools && <Button variant="ghost" onClick={() => setTools(true)} className="glass h-auto flex-col items-start gap-1 whitespace-normal rounded-xl p-4 text-left transition-all">
+          <div className="font-semibold">Smart Tools</div>
+          <div className="text-xs text-muted-foreground">Bursts, clutter, space hogs, renames & trash vault</div>
+        </Button>}
       </div>
 
       {showTree && <div id="cloud-folder-tree" className="glass mt-4 max-h-[46vh] overflow-y-auto rounded-2xl p-2">

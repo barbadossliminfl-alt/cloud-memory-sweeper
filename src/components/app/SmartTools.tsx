@@ -1,0 +1,261 @@
+import { useMemo, useState } from "react";
+import { ArrowLeft, Camera, Check, FileClock, HardDrive, Images, RotateCcw, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ConfirmTrash } from "./FileActions";
+import { fmtBytes } from "./format";
+import type { OdFolder } from "@/lib/onedrive.functions";
+import { placedItems, findBursts, findClutter, spaceHogs, renamePlan, cameraBreakdown, daysLeft, type PlacedItem } from "@/lib/smart-tools";
+import { readVault, forgetTrashed, type VaultEntry } from "@/lib/trash-vault";
+import { cn } from "@/lib/utils";
+
+export interface SmartToolActions {
+  trashName: string;
+  thumb: (id: string) => string;
+  trash: (ids: string[]) => Promise<void>;
+  rename: (items: { id: string; name: string }[]) => Promise<number>;
+  restore: (ids: string[]) => Promise<string[]>;
+}
+
+const PAGE = 60;
+
+function Tile({ item, keep, onToggle, label, thumb }: { item: PlacedItem; keep: boolean; onToggle?: (() => void) | undefined; label?: string | undefined; thumb: (id: string) => string }) {
+  return (
+    <button type="button" onClick={onToggle} title={`${item.name}\n${item.folderPath}`}
+      className={cn("group relative overflow-hidden rounded-lg bg-muted text-left ring-2 transition", keep ? "ring-keep" : "ring-destructive")}>
+      <img src={thumb(item.id)} alt={item.name} loading="lazy" className="aspect-square w-full object-cover" />
+      <div className="space-y-0.5 p-1.5 text-[11px]">
+        <div className="truncate font-medium">{item.name}</div>
+        <div className="flex justify-between text-muted-foreground"><span>{fmtBytes(item.size)}</span>{item.width > 0 && <span>{item.width}×{item.height}</span>}</div>
+        <div className={cn("font-semibold", keep ? "text-keep" : "text-destructive")}>{label ?? (keep ? "Keep" : "Trash")}</div>
+      </div>
+    </button>
+  );
+}
+
+/** Footer that confirms before moving red-marked files to the cloud trash. */
+function TrashBar({ ids, items, actions, onDone }: { ids: string[]; items: PlacedItem[]; actions: SmartToolActions; onDone: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const bytes = items.filter((i) => ids.includes(i.id)).reduce((s, i) => s + i.size, 0);
+  return (
+    <div className="glass sticky bottom-4 mt-6 flex items-center justify-between gap-3 rounded-xl p-3">
+      <span className="text-sm text-muted-foreground">{ids.length.toLocaleString()} marked · frees {fmtBytes(bytes)}</span>
+      <Button variant="destructive" disabled={!ids.length || busy} onClick={() => setConfirm(true)}><Trash2 className="size-4" />Move {ids.length.toLocaleString()} to Trash</Button>
+      <ConfirmTrash open={confirm} onOpenChange={setConfirm} what={`${ids.length} file${ids.length === 1 ? "" : "s"}`} trashName={actions.trashName}
+        onConfirm={async () => {
+          setBusy(true);
+          const id = toast.loading("Moving to trash…");
+          try { await actions.trash(ids); toast.success(`Moved ${ids.length} to ${actions.trashName}`, { id }); onDone(); }
+          catch (e) { toast.error((e as Error).message, { id }); }
+          finally { setBusy(false); }
+        }} />
+    </div>
+  );
+}
+
+function useMarks(initial: () => string[]) {
+  const [marked, setMarked] = useState<Set<string>>(() => new Set(initial()));
+  const toggle = (id: string) => setMarked((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return { marked, setMarked, toggle };
+}
+
+function Bursts({ items, actions }: { items: PlacedItem[]; actions: SmartToolActions }) {
+  const groups = useMemo(() => findBursts(items), [items]);
+  const { marked, setMarked, toggle } = useMarks(() => groups.flatMap((g) => g.items.filter((i) => i.id !== g.bestId).map((i) => i.id)));
+  const [limit, setLimit] = useState(20);
+  if (!groups.length) return <Empty text="No burst shots found — no photos were taken within 3 seconds of each other." />;
+  return <>
+    <p className="text-sm text-muted-foreground">{groups.length.toLocaleString()} bursts found. The sharpest shot is kept in green; tap any photo to switch keep / trash.</p>
+    <div className="mt-4 space-y-5">
+      {groups.slice(0, limit).map((g) => (
+        <div key={g.id} className="glass rounded-xl p-3">
+          <div className="mb-2 text-xs text-muted-foreground">{new Date(g.items[0]!.capturedAt!).toLocaleString()} · {g.items.length} shots · {g.items[0]!.folderPath}</div>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {g.items.map((i) => <Tile key={i.id} item={i} thumb={actions.thumb} keep={!marked.has(i.id)} onToggle={() => toggle(i.id)} label={i.id === g.bestId && !marked.has(i.id) ? "Recommended" : undefined} />)}
+          </div>
+        </div>
+      ))}
+    </div>
+    {limit < groups.length && <Button variant="outline" className="mt-4 w-full" onClick={() => setLimit((l) => l + 20)}>Show more bursts</Button>}
+    <TrashBar ids={[...marked]} items={items} actions={actions} onDone={() => setMarked(new Set())} />
+  </>;
+}
+
+function Clutter({ items, actions }: { items: PlacedItem[]; actions: SmartToolActions }) {
+  const found = useMemo(() => findClutter(items), [items]);
+  const reasons = useMemo(() => [...new Set(found.map((f) => f.reason))], [found]);
+  const [reason, setReason] = useState<string>("all");
+  const shown = found.filter((f) => reason === "all" || f.reason === reason);
+  const { marked, setMarked, toggle } = useMarks(() => []);
+  const [limit, setLimit] = useState(PAGE);
+  if (!found.length) return <Empty text="No screenshots, low-resolution images or messaging downloads found." />;
+  return <>
+    <div className="flex flex-wrap gap-2">
+      {["all", ...reasons].map((r) => <Button key={r} size="sm" variant={reason === r ? "default" : "outline"} onClick={() => setReason(r)}>{r === "all" ? `All (${found.length})` : `${r} (${found.filter((f) => f.reason === r).length})`}</Button>)}
+      <Button size="sm" variant="ghost" onClick={() => setMarked(new Set(shown.map((f) => f.item.id)))}>Mark all shown for trash</Button>
+      <Button size="sm" variant="ghost" onClick={() => setMarked(new Set())}>Keep all</Button>
+    </div>
+    <p className="mt-3 text-sm text-muted-foreground">Tap a file to mark it red for the trash.</p>
+    <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      {shown.slice(0, limit).map(({ item, reason: r }) => <Tile key={item.id} item={item} thumb={actions.thumb} keep={!marked.has(item.id)} onToggle={() => toggle(item.id)} label={marked.has(item.id) ? "Trash" : r} />)}
+    </div>
+    {limit < shown.length && <Button variant="outline" className="mt-4 w-full" onClick={() => setLimit((l) => l + PAGE)}>Show more</Button>}
+    <TrashBar ids={[...marked]} items={items} actions={actions} onDone={() => setMarked(new Set())} />
+  </>;
+}
+
+function Hogs({ items, actions }: { items: PlacedItem[]; actions: SmartToolActions }) {
+  const hogs = useMemo(() => spaceHogs(items, 100), [items]);
+  const { marked, setMarked, toggle } = useMarks(() => []);
+  const total = items.reduce((s, i) => s + i.size, 0);
+  const top = hogs.reduce((s, i) => s + i.size, 0);
+  return <>
+    <div className="grid grid-cols-2 gap-3">
+      <Stat label="Your photos & videos" value={fmtBytes(total)} />
+      <Stat label="The 100 largest files" value={`${fmtBytes(top)} (${total ? Math.round((top / total) * 100) : 0}%)`} />
+    </div>
+    <p className="mt-3 text-sm text-muted-foreground">Largest files first. Tap a file to mark it red — the reclaimable total updates below.</p>
+    <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      {hogs.map((i) => <Tile key={i.id} item={i} thumb={actions.thumb} keep={!marked.has(i.id)} onToggle={() => toggle(i.id)} label={marked.has(i.id) ? "Trash" : i.kind === "video" ? "Video" : "Photo"} />)}
+    </div>
+    <TrashBar ids={[...marked]} items={items} actions={actions} onDone={() => setMarked(new Set())} />
+  </>;
+}
+
+function Repair({ items, actions }: { items: PlacedItem[]; actions: SmartToolActions }) {
+  const plan = useMemo(() => renamePlan(items), [items]);
+  const [skip, setSkip] = useState<Set<string>>(() => new Set());
+  const [busy, setBusy] = useState(false);
+  const [limit, setLimit] = useState(100);
+  const chosen = plan.filter((p) => !skip.has(p.item.id));
+  if (!plan.length) return <Empty text="Every file with a known date already has a clean date-based name." />;
+  const run = async () => {
+    setBusy(true);
+    const id = toast.loading(`Renaming ${chosen.length} files…`);
+    try { const n = await actions.rename(chosen.map((p) => ({ id: p.item.id, name: p.name }))); toast.success(`Renamed ${n} files in OneDrive`, { id }); setSkip(new Set()); }
+    catch (e) { toast.error((e as Error).message, { id }); }
+    finally { setBusy(false); }
+  };
+  return <>
+    <p className="text-sm text-muted-foreground">Renames files to <b>YYYY-MM-DD_HHMMSS</b> using the date the photo was taken, or the date written in its name. Untick any you want to leave alone. Photos without a date stay as they are.</p>
+    <div className="glass mt-3 divide-y divide-border rounded-xl">
+      {plan.slice(0, limit).map((p) => (
+        <label key={p.item.id} className="flex cursor-pointer items-center gap-3 p-2 text-sm">
+          <input type="checkbox" className="size-4 accent-keep" checked={!skip.has(p.item.id)} onChange={() => setSkip((s) => { const n = new Set(s); if (n.has(p.item.id)) n.delete(p.item.id); else n.add(p.item.id); return n; })} />
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">{p.item.name}</span>
+          <span className="text-muted-foreground">→</span>
+          <span className="min-w-0 flex-1 truncate font-medium text-keep">{p.name}</span>
+          <span className="hidden text-xs text-muted-foreground sm:inline">{p.source}</span>
+        </label>
+      ))}
+    </div>
+    {limit < plan.length && <Button variant="outline" className="mt-3 w-full" onClick={() => setLimit((l) => l + 100)}>Show more ({plan.length - limit} left)</Button>}
+    <div className="glass sticky bottom-4 mt-6 flex items-center justify-between rounded-xl p-3">
+      <span className="text-sm text-muted-foreground">{chosen.length.toLocaleString()} of {plan.length.toLocaleString()} selected</span>
+      <Button disabled={!chosen.length || busy} onClick={() => void run()}><FileClock className="size-4" />Rename {chosen.length.toLocaleString()} files</Button>
+    </div>
+  </>;
+}
+
+function Devices({ items, actions }: { items: PlacedItem[]; actions: SmartToolActions }) {
+  const groups = useMemo(() => cameraBreakdown(items), [items]);
+  const [open, setOpen] = useState<string | null>(null);
+  const max = groups[0]?.items.length ?? 1;
+  const current = groups.find((g) => g.device === open);
+  if (current) return <DeviceFiles group={current} items={items} actions={actions} onBack={() => setOpen(null)} />;
+  return <div className="space-y-2">
+    {groups.map((g) => (
+      <button key={g.device} onClick={() => setOpen(g.device)} className="glass w-full rounded-xl p-3 text-left transition hover:ring-1 hover:ring-primary">
+        <div className="flex items-center justify-between gap-2 text-sm"><span className="font-semibold">{g.device}</span><span className="text-muted-foreground">{g.items.length.toLocaleString()} files · {fmtBytes(g.bytes)}</span></div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${(g.items.length / max) * 100}%` }} /></div>
+        <div className="mt-2 flex flex-wrap gap-1">{[...g.formats].slice(0, 8).map((f) => <span key={f} className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium">{f}</span>)}</div>
+      </button>
+    ))}
+  </div>;
+}
+
+function DeviceFiles({ group, items, actions, onBack }: { group: { device: string; items: PlacedItem[] }; items: PlacedItem[]; actions: SmartToolActions; onBack: () => void }) {
+  const { marked, setMarked, toggle } = useMarks(() => []);
+  const [limit, setLimit] = useState(PAGE);
+  const sorted = useMemo(() => [...group.items].sort((a, b) => (b.capturedAt ?? b.modified) - (a.capturedAt ?? a.modified)), [group]);
+  return <>
+    <button onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />All devices</button>
+    <h3 className="text-lg font-semibold">{group.device} <span className="text-sm font-normal text-muted-foreground">· {group.items.length.toLocaleString()} files</span></h3>
+    <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      {sorted.slice(0, limit).map((i) => <Tile key={i.id} item={i} thumb={actions.thumb} keep={!marked.has(i.id)} onToggle={() => toggle(i.id)} />)}
+    </div>
+    {limit < sorted.length && <Button variant="outline" className="mt-4 w-full" onClick={() => setLimit((l) => l + PAGE)}>Show more</Button>}
+    <TrashBar ids={[...marked]} items={items} actions={actions} onDone={() => setMarked(new Set())} />
+  </>;
+}
+
+function Vault({ actions }: { actions: SmartToolActions }) {
+  const [entries, setEntries] = useState<VaultEntry[]>(() => readVault());
+  const [busy, setBusy] = useState(false);
+  const restore = async (ids: string[]) => {
+    setBusy(true);
+    const id = toast.loading("Restoring from the OneDrive Recycle Bin…");
+    try {
+      const done = await actions.restore(ids);
+      forgetTrashed(done); setEntries(readVault());
+      if (done.length < ids.length) toast.error(`Restored ${done.length}; ${ids.length - done.length} couldn't be restored (they may already be gone).`, { id });
+      else toast.success(`Restored ${done.length} file${done.length === 1 ? "" : "s"} — tap Sync to see them in your folders.`, { id });
+    } catch (e) { toast.error((e as Error).message, { id }); }
+    finally { setBusy(false); }
+  };
+  if (!entries.length) return <Empty text="Nothing here yet. Files you move to the trash from Cloud Breeze appear here for 30 days so you can restore them." />;
+  return <>
+    <div className="flex items-center justify-between gap-2">
+      <p className="text-sm text-muted-foreground">Files Cloud Breeze moved to {actions.trashName}. OneDrive empties them after 30 days.</p>
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => void restore(entries.map((e) => e.id))}><RotateCcw className="size-4" />Restore all</Button>
+    </div>
+    <div className="glass mt-3 divide-y divide-border rounded-xl">
+      {entries.slice(0, 300).map((e) => {
+        const d = daysLeft(e.deletedAt);
+        return (
+          <div key={e.id} className="flex items-center gap-3 p-2 text-sm">
+            <span className="min-w-0 flex-1 truncate">{e.name}</span>
+            <span className="text-xs text-muted-foreground">{fmtBytes(e.size)}</span>
+            <span className={cn("w-24 text-right text-xs", d <= 5 ? "text-destructive" : "text-muted-foreground")}>{d} day{d === 1 ? "" : "s"} left</span>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void restore([e.id])}><Undo2 className="size-4" />Restore</Button>
+          </div>
+        );
+      })}
+    </div>
+  </>;
+}
+
+const Empty = ({ text }: { text: string }) => <div className="glass grid place-items-center rounded-xl p-10 text-center text-sm text-muted-foreground"><Check className="mb-2 size-6 text-keep" />{text}</div>;
+const Stat = ({ label, value }: { label: string; value: string }) => <div className="glass rounded-xl p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="text-lg font-semibold">{value}</div></div>;
+
+export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions: SmartToolActions; onBack: () => void }) {
+  const items = useMemo(() => placedItems(root), [root]);
+  const tabs = [
+    { v: "bursts", t: "Burst Cleaner", i: Images },
+    { v: "clutter", t: "Clutter Sweeper", i: Sparkles },
+    { v: "hogs", t: "Space Hogs", i: HardDrive },
+    { v: "repair", t: "Name Repair", i: FileClock },
+    { v: "devices", t: "Devices", i: Camera },
+    { v: "vault", t: "Trash Vault", i: RotateCcw },
+  ];
+  return (
+    <div className="mx-auto max-w-5xl animate-rise px-6 py-10">
+      <button onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
+      <h2 className="text-3xl font-bold">Smart Tools</h2>
+      <p className="mt-1 text-muted-foreground">{items.length.toLocaleString()} photos & videos ready — no scanning needed.</p>
+      <Tabs defaultValue="bursts" className="mt-6">
+        <TabsList className="h-auto flex-wrap justify-start">
+          {tabs.map(({ v, t, i: Icon }) => <TabsTrigger key={v} value={v} className="gap-1.5"><Icon className="size-4" />{t}</TabsTrigger>)}
+        </TabsList>
+        <TabsContent value="bursts" className="mt-4"><Bursts items={items} actions={actions} /></TabsContent>
+        <TabsContent value="clutter" className="mt-4"><Clutter items={items} actions={actions} /></TabsContent>
+        <TabsContent value="hogs" className="mt-4"><Hogs items={items} actions={actions} /></TabsContent>
+        <TabsContent value="repair" className="mt-4"><Repair items={items} actions={actions} /></TabsContent>
+        <TabsContent value="devices" className="mt-4"><Devices items={items} actions={actions} /></TabsContent>
+        <TabsContent value="vault" className="mt-4"><Vault actions={actions} /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
