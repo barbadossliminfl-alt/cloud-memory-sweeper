@@ -107,7 +107,6 @@ function Clutter({ items, actions }: { items: PlacedItem[]; actions: SmartToolAc
     <div className="flex flex-wrap gap-2">
       {["all", ...reasons].map((r) => <Button key={r} size="sm" variant={reason === r ? "default" : "outline"} onClick={() => setReason(r)}>{r === "all" ? `All (${found.length})` : `${r} (${found.filter((f) => f.reason === r).length})`}</Button>)}
       <Button size="sm" variant="ghost" onClick={() => setMarked(new Set(shown.map((f) => f.item.id)))}>Mark all shown for trash</Button>
-      <Button size="sm" variant="ghost" onClick={() => setMarked(new Set())}>Keep all</Button>
     </div>
     <p className="mt-3 text-sm text-muted-foreground">Tap a file to mark it red for the trash.</p>
     <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
