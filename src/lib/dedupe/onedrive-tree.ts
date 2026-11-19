@@ -40,3 +40,34 @@ export function removeFromTree(root: OdFolder, ids: Set<string>): OdFolder {
   };
   return walk(root);
 }
+
+const recount = (n: OdFolder): OdFolder => {
+  const children = n.children.map(recount);
+  return { ...n, children, count: n.items.length, total: n.items.length + children.reduce((s, c) => s + c.total, 0) };
+};
+
+/** Adds an (empty) folder under the parent folder. */
+export function addFolderToTree(root: OdFolder, parentId: string, folder: { id: string; name: string }): OdFolder {
+  const walk = (n: OdFolder): OdFolder => n.id === parentId
+    ? { ...n, children: [...n.children, { id: folder.id, name: folder.name, path: `${n.path}/${folder.name}`, children: [], items: [], music: [], count: 0, total: 0 }].sort((a, b) => a.name.localeCompare(b.name)) }
+    : { ...n, children: n.children.map(walk) };
+  return recount(walk(root));
+}
+
+/** Removes a folder (and everything in it) from the tree. */
+export function removeFolderFromTree(root: OdFolder, folderId: string): OdFolder {
+  const walk = (n: OdFolder): OdFolder => ({ ...n, children: n.children.filter((c) => c.id !== folderId).map(walk) });
+  return recount(walk(root));
+}
+
+/** Puts files into a folder, replacing any existing entries with the same id elsewhere. */
+export function placeItemsInTree(root: OdFolder, destId: string, items: OdFolder["items"]): OdFolder {
+  const ids = new Set(items.map((i) => i.id));
+  const walk = (n: OdFolder): OdFolder => {
+    let own = n.items.filter((i) => !ids.has(i.id));
+    let music = (n.music ?? []).filter((i) => !ids.has(i.id));
+    if (n.id === destId) { own = [...own, ...items.filter((i) => i.kind !== "audio")]; music = [...music, ...items.filter((i) => i.kind === "audio")]; }
+    return { ...n, items: own, music, children: n.children.map(walk) };
+  };
+  return recount(walk(root));
+}

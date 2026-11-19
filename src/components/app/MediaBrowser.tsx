@@ -4,17 +4,21 @@ import { ChevronLeft, ChevronRight, ArrowLeft, Play, Pause, Square, Volume2, Vol
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FileToolbar, type FolderFileActions } from "./FileActions";
+import { Check } from "lucide-react";
 import { filterLibrary, monthSections, type LibraryKind } from "@/lib/media-library";
 
 export interface BrowseItem { id: string; name: string; kind: LibraryKind; thumb: string; full: string; modified?: number; capturedAt?: number; createdAt?: number }
 export interface Subfolder { key: string; name: string; count: number }
 
-export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder, library = false }: { title: string; load: () => Promise<BrowseItem[]>; onBack: () => void; subfolders?: Subfolder[]; onOpenSubfolder?: (key: string) => void; library?: boolean }) {
+export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder, library = false, actions }: { actions?: FolderFileActions | undefined; title: string; load: () => Promise<BrowseItem[]>; onBack: () => void; subfolders?: Subfolder[]; onOpenSubfolder?: (key: string) => void; library?: boolean }) {
   const [items, setItems] = useState<BrowseItem[] | null>(null);
   const [open, setOpen] = useState<BrowseItem | null>(null);
   const [kind, setKind] = useState<LibraryKind | "all">("all");
   const [limit, setLimit] = useState(120);
   const [failed, setFailed] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
   useEffect(() => { let live = true; setItems(null); setFailed(false); load().then((r) => live && setItems(r)).catch(() => { if (live) { setItems([]); setFailed(true); } }); return () => { live = false; }; }, [load]);
   const filtered = useMemo(() => filterLibrary(items ?? [], kind), [items, kind]);
   // Library mode: each month is its own page, chosen with year/month dropdowns.
@@ -55,6 +59,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
         </div>
       )}
       <p className="mt-1 text-muted-foreground">{items ? `${filtered.length.toLocaleString()} ${kind === "image" ? "images" : kind === "video" ? "videos" : kind === "audio" ? "music files" : "media files"}` : "Loading…"}</p>
+      {actions && !library && <FileToolbar actions={actions} selecting={selecting} setSelecting={setSelecting} selected={[...picked]} clearSelection={() => setPicked(new Set())} selectAll={() => setPicked(new Set(filtered.map((i) => i.id)))} />}
       {!!subfolders?.length && (
         <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
           {subfolders.map((f) => (
@@ -76,9 +81,10 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
         {library && <h3 className="mb-3 flex items-baseline gap-3"><span className="text-xl font-semibold">{section.year}</span><span className="text-sm text-muted-foreground">{section.month}</span></h3>}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
           {section.items.map((it) => (
-            <Button variant="ghost" key={it.id} onClick={() => setOpen(it)} title={it.name} aria-label={`Open ${it.name}`} className="group relative aspect-square h-auto w-full overflow-hidden rounded-xl bg-muted p-0 ring-primary transition hover:ring-2">
+            <Button variant="ghost" key={it.id} onClick={() => { if (!selecting) { setOpen(it); return; } setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} title={it.name} aria-label={selecting ? `Select ${it.name}` : `Open ${it.name}`} aria-pressed={selecting ? picked.has(it.id) : undefined} className={`${selecting && picked.has(it.id) ? "ring-2 " : ""}group relative aspect-square h-auto w-full overflow-hidden rounded-xl bg-muted p-0 ring-primary transition hover:ring-2`}>
               {it.kind === "audio" ? <span className="flex size-full flex-col items-center justify-between p-3"><Music className="size-6 text-primary" /><span className="w-full truncate text-xs">{it.name}</span></span> : <img src={it.thumb} alt={it.name} loading="lazy" className="size-full object-cover transition group-hover:scale-105" />}
-              {it.kind !== "image" && (
+              {actions && !library && <span role="checkbox" aria-checked={picked.has(it.id)} aria-label={`Select ${it.name}`} onClick={(e) => { e.stopPropagation(); setSelecting(true); setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} className={`absolute left-2 top-2 z-10 grid size-6 cursor-pointer place-items-center rounded-md border-2 border-primary ${picked.has(it.id) ? "bg-primary text-primary-foreground" : "bg-background/70"}`}>{picked.has(it.id) && <Check className="size-4" />}</span>}
+              {it.kind !== "image" && !selecting && (
                 <span className="absolute inset-0 grid place-items-center">
                   <span className="grid size-11 place-items-center rounded-full bg-background/70 backdrop-blur"><Play className="ml-0.5 size-5 fill-foreground" /></span>
                 </span>

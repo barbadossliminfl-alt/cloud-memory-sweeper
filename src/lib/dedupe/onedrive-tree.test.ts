@@ -40,3 +40,21 @@ describe("removeFromTree", () => {
     expect(next.children).toEqual([]);
   });
 });
+
+import { addFolderToTree, removeFolderFromTree, placeItemsInTree } from "./onedrive-tree";
+import type { OdFolder, OdItem } from "@/lib/onedrive.functions";
+describe("file management tree updates", () => {
+  const f = (id: string): OdItem => ({ id, name: `${id}.jpg`, size: 1, modified: 0, kind: "image", width: 1, height: 1, hash: id, downloadUrl: "" });
+  const tree: OdFolder = { id: "r", path: "OneDrive", name: "OneDrive", items: [], count: 0, total: 2, children: [
+    { id: "a", path: "OneDrive/A", name: "A", items: [f("1"), f("2")], children: [], count: 2, total: 2 } ] };
+  it("moves a file into a new folder and recounts", () => {
+    const withB = addFolderToTree(tree, "r", { id: "b", name: "B" });
+    const moved = placeItemsInTree(withB, "b", [f("1")]);
+    expect(moved.children.find((c) => c.id === "a")?.count).toBe(1);
+    expect(moved.children.find((c) => c.id === "b")?.count).toBe(1);
+    expect(moved.total).toBe(2);
+  });
+  it("deleting a folder removes its files from the total", () => {
+    expect(removeFolderFromTree(tree, "a").total).toBe(0);
+  });
+});

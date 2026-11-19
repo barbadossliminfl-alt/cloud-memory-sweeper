@@ -1,4 +1,17 @@
 import { useCallback, useMemo, useState } from "react";
+import { MoreHorizontal } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { NewFolderDialog, ConfirmTrash } from "./FileActions";
+import { toast } from "sonner";
+
+/** Cloud file operations the folder tree can perform; the owner updates the tree after each. */
+export interface TreeFileOps<T> {
+  trashName: string;
+  createFolder: (parent: T, name: string) => Promise<void>;
+  deleteFolder: (folder: T) => Promise<void>;
+  deleteFiles: (ids: string[]) => Promise<void>;
+  paste: (ids: string[], dest: T, mode: "cut" | "copy") => Promise<void>;
+}
 import { MediaBrowser, type BrowseItem } from "./MediaBrowser";
 import { ChevronRight, Folder, FolderOpen, ScanSearch, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,15 +19,28 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { flattenTree as flatten, type TreeNode } from "@/lib/dedupe/sources";
 import { cn } from "@/lib/utils";
 
-export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse, browseLibrary }: { root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string; browse?: (n: T) => Promise<BrowseItem[]>; browseLibrary?: (root: T, folders: T[]) => Promise<BrowseItem[]> }) {
+export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse, browseLibrary, ops }: { ops?: TreeFileOps<T> | undefined; root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string; browse?: (n: T) => Promise<BrowseItem[]>; browseLibrary?: (root: T, folders: T[]) => Promise<BrowseItem[]> }) {
   const all = useMemo(() => flatten(root), [root]);
   const [sel, setSel] = useState<Set<string>>(() => new Set(all.map((n) => n.path)));
   const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
   const [showTree, setShowTree] = useState(false);
   const everything = sel.size === all.length;
-  const [stack, setStack] = useState<T[]>([]);
+  // Folders are remembered by path so the view survives tree updates after file operations.
+  const [stackPaths, setStackPaths] = useState<string[]>([]);
+  const byPath = useMemo(() => new Map(all.map((n) => [n.path, n as T])), [all]);
+  const stack = stackPaths.map((p) => byPath.get(p)).filter((n): n is T => !!n);
+  const setStack = (f: T[] | ((s: T[]) => T[])) => setStackPaths((typeof f === "function" ? f(stack) : f).map((n) => n.path));
   const [library, setLibrary] = useState(false);
   const viewing = stack[stack.length - 1] ?? null;
+  const [clip, setClip] = useState<{ mode: "cut" | "copy"; ids: string[] } | null>(null);
+  const [newIn, setNewIn] = useState<T | null>(null);
+  const [trashFolder, setTrashFolder] = useState<T | null>(null);
+  const attempt = async (f: () => Promise<void>, ok: string) => { try { await f(); toast.success(ok); } catch (e) { toast.error((e as Error).message || "That didn't work. Please try again."); throw e; } };
+  const pasteInto = async (dest: T) => {
+    if (!clip || !ops) return;
+    await attempt(() => ops.paste(clip.ids, dest, clip.mode), `${clip.mode === "cut" ? "Moved" : "Copied"} ${clip.ids.length} file${clip.ids.length === 1 ? "" : "s"} to ${dest.name}`);
+    if (clip.mode === "cut") setClip(null);
+  };
   const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
   const libraryCache = useMemo(() => ({ pending: undefined as Promise<BrowseItem[]> | undefined }), [root, browse, browseLibrary]);
   const loadLibrary = useCallback(async () => {
@@ -58,6 +84,14 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
             ? <button onClick={() => setStack([n as T])} className="flex-1 truncate text-left text-sm hover:text-primary hover:underline" title="Open folder">{n.name}</button>
             : <span className="flex-1 truncate text-sm">{n.name}</span>}
           <span className="text-xs tabular-nums text-muted-foreground">{n.total.toLocaleString()}</span>
+          {ops && <DropdownMenu>
+            <DropdownMenuTrigger asChild><button className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Actions for ${n.name}`}><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => setNewIn(n as T)}>New folder inside</DropdownMenuItem>
+              {clip && <DropdownMenuItem onSelect={() => void pasteInto(n as T).catch(() => {})}>Paste {clip.ids.length} here</DropdownMenuItem>}
+              {n.path !== root.path && <DropdownMenuItem className="text-destructive" onSelect={() => setTrashFolder(n as T)}>Delete folder</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>}
         </div>
         {isOpen && n.children.map((c) => <Row key={c.path} n={c} depth={depth + 1} />)}
       </>
@@ -71,6 +105,16 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
       load={loadViewing}
       onBack={() => setStack((s) => s.slice(0, -1))}
       subfolders={viewing.children.map((c) => ({ key: c.path, name: c.name, count: c.total }))}
+      actions={ops ? {
+        clipboard: clip && { mode: clip.mode, count: clip.ids.length },
+        trashName: ops.trashName,
+        onCut: (ids) => { setClip({ mode: "cut", ids }); toast(`${ids.length} cut — open a folder and paste`); },
+        onCopy: (ids) => { setClip({ mode: "copy", ids }); toast(`${ids.length} copied — open a folder and paste`); },
+        onPaste: () => pasteInto(viewing).catch(() => {}),
+        onClearClipboard: () => setClip(null),
+        onDelete: (ids) => attempt(() => ops.deleteFiles(ids), `Moved ${ids.length} to ${ops.trashName}`).catch(() => {}),
+        onNewFolder: (name) => attempt(() => ops.createFolder(viewing, name), `Created ${name}`),
+      } : undefined}
       onOpenSubfolder={(key) => { const c = viewing.children.find((x) => x.path === key); if (c) setStack((s) => [...s, c as T]); }}
     />
   );
@@ -102,6 +146,11 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
       {showTree && <div id="cloud-folder-tree" className="glass mt-4 max-h-[46vh] overflow-y-auto rounded-2xl p-2">
         <Row n={root} depth={0} />
       </div>}
+      {ops && <>
+        <NewFolderDialog open={!!newIn} onOpenChange={(o) => !o && setNewIn(null)} onCreate={async (name) => { if (newIn) { await attempt(() => ops.createFolder(newIn, name), `Created ${name}`); setOpen((o) => new Set([...o, newIn.path])); } }} />
+        <ConfirmTrash open={!!trashFolder} onOpenChange={(o) => !o && setTrashFolder(null)} what={`"${trashFolder?.name ?? ""}" and everything in it`} trashName={ops.trashName}
+          onConfirm={() => { const f = trashFolder; if (f) void attempt(() => ops.deleteFolder(f), `Moved ${f.name} to ${ops.trashName}`).catch(() => {}); }} />
+      </>}
 
       <Button variant="hero" size="xl" className="mt-6 w-full" disabled={!fileCount} onClick={() => onScan(chosen)}>
         <ScanSearch className="size-5" /> Find duplicates in {fileCount.toLocaleString()} files

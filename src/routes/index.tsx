@@ -22,7 +22,9 @@ import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
 import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
-import { removeFromTree } from "@/lib/dedupe/onedrive-tree";
+import { removeFromTree, addFolderToTree, removeFolderFromTree, placeItemsInTree } from "@/lib/dedupe/onedrive-tree";
+import { createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems } from "@/lib/onedrive.functions";
+import type { TreeFileOps } from "@/components/app/FolderPicker";
 import { saveOdTree, loadOdTree, clearLibraryCache } from "@/lib/library-cache";
 import { useLibrarySessions, useLibraryWindowState, initializeLibraryWindowOnce } from "@/hooks/use-library-sessions";
 import { oneDriveStatus, disconnectOneDrive } from "@/lib/onedrive-auth.functions";
@@ -245,6 +247,47 @@ function Index() {
     }));
   }, [source]);
 
+  // Applies a change to the open OneDrive tree everywhere it is kept (screen, session, saved copy).
+  const updateOdTree = async (change: (t: OdFolder) => OdFolder) => {
+    const current = (libraries.get("onedrive") ?? root) as OdFolder | null;
+    if (!current) return;
+    const next = change(current);
+    libraries.set("onedrive", next);
+    setRoot(next);
+    const uid = (await supabase.auth.getSession()).data.session?.user.id;
+    if (uid) void saveOdTree(uid, next);
+  };
+  const odOps: TreeFileOps<TreeNode> = {
+    trashName: "the OneDrive Recycle Bin",
+    createFolder: async (parent, name) => {
+      const f = await createOneDriveFolder({ data: { parentId: (parent as OdFolder).id, name } });
+      await updateOdTree((t) => addFolderToTree(t, (parent as OdFolder).id, f));
+    },
+    deleteFolder: async (folder) => {
+      const r = await trashOneDriveItems({ data: { ids: [(folder as OdFolder).id] } });
+      if (r.failed.length) throw new Error("Couldn't delete that folder.");
+      await updateOdTree((t) => removeFolderFromTree(t, (folder as OdFolder).id));
+    },
+    deleteFiles: async (ids) => {
+      const failed = new Set<string>();
+      for (let i = 0; i < ids.length; i += 200) (await trashOneDriveItems({ data: { ids: ids.slice(i, i + 200) } })).failed.forEach((x) => failed.add(x));
+      await updateOdTree((t) => removeFromTree(t, new Set(ids.filter((x) => !failed.has(x)))));
+      if (failed.size) throw new Error(`${failed.size} file${failed.size === 1 ? "" : "s"} couldn't be deleted.`);
+    },
+    paste: async (ids, dest, mode) => {
+      const destId = (dest as OdFolder).id;
+      let failed = 0, pending = 0;
+      const size = mode === "cut" ? 200 : 50;
+      for (let i = 0; i < ids.length; i += size) {
+        const data = { ids: ids.slice(i, i + size), destId };
+        if (mode === "cut") { const r = await moveOneDriveItems({ data }); failed += r.failed.length; await updateOdTree((t) => placeItemsInTree(t, destId, r.moved)); }
+        else { const r = await copyOneDriveItems({ data }); failed += r.failed.length; pending += r.pending; await updateOdTree((t) => placeItemsInTree(t, destId, r.copied)); }
+      }
+      if (pending) toast(`${pending} large file${pending === 1 ? " is" : "s are"} still copying in OneDrive.`);
+      if (failed) throw new Error(`${failed} file${failed === 1 ? "" : "s"} couldn't be ${mode === "cut" ? "moved" : "copied"}.`);
+    },
+  };
+
   const runDemo = async () => {
     setStep("scanning");
     setTrashName("the Recycle Bin");
@@ -366,7 +409,7 @@ function Index() {
         </div>
       )}
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
-      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} browseLibrary={browse} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
+      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} browseLibrary={browse} ops={source === "onedrive" ? odOps : undefined} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
       {step === "scanning" && <ScanScreen {...progress} title={progress.current.startsWith("Found") || progress.current.startsWith("Opening") ? "Opening your OneDrive…" : undefined} />}
       {step === "review" && <ReviewScreen groups={groups} trashName={trashName} onConfirm={doDelete} onRestart={restart} />}
       {step === "done" && (

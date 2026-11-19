@@ -17,3 +17,4 @@
 - [x] OneDrive card opens the owner's linked OneDrive (folder tree, scan, Recycle Bin delete)
 - [x] Verify connected OneDrive folder access end-to-end — real account loaded 39,716 media files and returned without rescanning; fresh Microsoft consent was not exercised
 - [ ] Google Photos — blocked by Google: no full-library access or deletion for outside apps
+- [x] Folder tree file management: new folder, cut/copy/paste, delete, checkboxes on files

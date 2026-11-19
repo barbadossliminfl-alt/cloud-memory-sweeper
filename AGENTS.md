@@ -42,3 +42,4 @@ use the editor.
 - Year review assigns each complete duplicate group to the recommended file's capture date (modified date fallback), avoiding split groups and repeated trash actions across pages.
 - Entire Library maps the cached tree in one batch with one session lookup; retain its load promise across navigation and reuse one month formatter to keep large libraries responsive.
 - Library month grouping uses capture metadata, then original filesystem creation metadata; missing original dates stay Undated rather than being assigned upload or modification dates.
+- OneDrive file operations (create folder, move, copy, trash) run as server functions and then patch the cached tree in place; avoids re-reading the whole drive after each change.

@@ -117,3 +117,84 @@ export const trashOneDriveItems = createServerFn({ method: "POST" })
     }
     return { failed };
   });
+
+const ID = /^[\w!.-]+$/;
+const ITEM_SELECT = `${SELECT},parentReference`;
+const validIds = (ids: unknown) => Array.isArray(ids) && ids.length > 0 && ids.length <= 200 && ids.every((x) => typeof x === "string" && ID.test(x));
+
+/** Creates a folder inside the given parent folder; a clashing name gets a number added. */
+export const createOneDriveFolder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { parentId: string; name: string }) => {
+    const name = typeof d?.name === "string" ? d.name.trim() : "";
+    if (typeof d?.parentId !== "string" || !ID.test(d.parentId)) throw new Error("Invalid folder");
+    if (!name || name.length > 200 || /["*:<>?/\\|]/.test(name) || /[. ]$/.test(name)) throw new Error("That folder name isn't allowed.");
+    return { parentId: d.parentId, name };
+  })
+  .handler(async ({ data, context }) => {
+    const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(data.parentId)}/children`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: data.name, folder: {}, "@microsoft.graph.conflictBehavior": "rename" }),
+    });
+    if (!res.ok) { const b = await res.text(); console.error(`Create folder failed [${res.status}]: ${b}`); throw new Error(`Couldn't create the folder [${res.status}]`); }
+    const g = (await res.json()) as { id: string; name: string };
+    return { id: g.id, name: g.name };
+  });
+
+/** Moves files into another folder. Returns moved files (names may change on clashes). */
+export const moveOneDriveItems = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { ids: string[]; destId: string }) => {
+    if (!validIds(d?.ids) || typeof d.destId !== "string" || !ID.test(d.destId)) throw new Error("Invalid move");
+    return d;
+  })
+  .handler(async ({ data, context }) => {
+    const moved: OdItem[] = []; const failed: string[] = [];
+    for (let i = 0; i < data.ids.length; i += 6) {
+      await Promise.all(data.ids.slice(i, i + 6).map(async (id) => {
+        const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(id)}?@microsoft.graph.conflictBehavior=rename&$select=${ITEM_SELECT}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ parentReference: { id: data.destId } }),
+        });
+        if (!res.ok) { console.error(`Move failed [${res.status}]: ${await res.text()}`); failed.push(id); return; }
+        const it = toItem((await res.json()) as GraphItem);
+        if (it) moved.push(it);
+      }));
+    }
+    return { moved, failed };
+  });
+
+/** Copies files into another folder, waiting briefly for OneDrive to finish each copy. */
+export const copyOneDriveItems = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { ids: string[]; destId: string }) => {
+    if (!validIds(d?.ids) || d.ids.length > 50 || typeof d.destId !== "string" || !ID.test(d.destId)) throw new Error("Invalid copy");
+    return d;
+  })
+  .handler(async ({ data, context }) => {
+    const copied: OdItem[] = []; const failed: string[] = []; let pending = 0;
+    await Promise.all(data.ids.map(async (id) => {
+      const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(id)}/copy?@microsoft.graph.conflictBehavior=rename`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parentReference: { id: data.destId } }),
+      });
+      if (res.status !== 202 && !res.ok) { console.error(`Copy failed [${res.status}]: ${await res.text()}`); failed.push(id); return; }
+      const monitor = res.headers.get("location");
+      if (!monitor || !/^https:\/\/[\w.-]+\.(microsoft|sharepoint|live|1drv)\.(com|net)\//.test(monitor)) { pending++; return; }
+      for (let t = 0; t < 20; t++) {
+        await new Promise((r) => setTimeout(r, 500));
+        const m = await fetch(monitor).catch(() => null);
+        if (!m) continue;
+        const s = (await m.json().catch(() => ({}))) as { status?: string; resourceId?: string };
+        if (s.status === "failed") { failed.push(id); return; }
+        if (s.status === "completed" && s.resourceId && ID.test(s.resourceId)) {
+          const g = await graph(context.userId, `/me/drive/items/${encodeURIComponent(s.resourceId)}?$select=${ITEM_SELECT}`);
+          const it = g.ok ? toItem((await g.json()) as GraphItem) : null;
+          if (it) copied.push(it); else pending++;
+          return;
+        }
+      }
+      pending++;
+    }));
+    return { copied, failed, pending };
+  });
