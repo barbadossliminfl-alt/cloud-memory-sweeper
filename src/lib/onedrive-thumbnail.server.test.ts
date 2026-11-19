@@ -6,6 +6,37 @@ vi.mock("./onedrive.server", () => ({ graph: vi.fn() }));
 afterEach(() => { vi.resetAllMocks(); vi.useRealTimers(); });
 
 describe("OneDrive thumbnail recovery", () => {
+  it("tries a smaller real poster when Microsoft video processing fails", async () => {
+    vi.mocked(graph).mockResolvedValueOnce(new Response('{"error":{"InnerError":{"Code":"VideoProcessing_FFFFFFFF"}}}', { status: 500 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([4, 5]), { headers: { "Content-Type": "image/jpeg" } }));
+    const response = await oneDriveThumbnail("user", "video", "large");
+    expect(response.status).toBe(200);
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([4, 5]);
+    expect(vi.mocked(graph).mock.calls[1]?.[1]).toContain("/medium/content");
+  });
+  it("reports unavailable video media without passing through a Microsoft 500", async () => {
+    vi.mocked(graph).mockImplementation(async () => new Response('VideoProcessing_FFFFFFFF', { status: 500 }));
+    const response = await oneDriveThumbnail("user", "video", "large");
+    expect(response.status).toBe(422);
+    expect(await response.text()).toContain("VideoProcessing_FFFFFFFF");
+    expect(graph).toHaveBeenCalledTimes(2);
+  });
+  it("passes Microsoft's 59-second cooldown without immediately retrying", async () => {
+    vi.mocked(graph).mockResolvedValue(new Response('throttledRequest', { status: 429, headers: { "Retry-After": "59" } }));
+    const response = await oneDriveThumbnail("user", "file", "large");
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("59");
+    expect(graph).toHaveBeenCalledTimes(1);
+  });
+  it("recovers a temporary general 500 rather than treating it as a video error", async () => {
+    vi.useFakeTimers();
+    vi.mocked(graph).mockResolvedValueOnce(new Response("generalException", { status: 500 }))
+      .mockResolvedValueOnce(new Response("real thumbnail"));
+    const pending = oneDriveThumbnail("user", "file", "large");
+    await vi.runAllTimersAsync();
+    expect(await (await pending).text()).toBe("real thumbnail");
+    expect(graph).toHaveBeenCalledTimes(2);
+  });
   it("recovers a temporary 502 and returns the actual thumbnail bytes", async () => {
     vi.useFakeTimers();
     vi.mocked(graph).mockResolvedValueOnce(new Response("Bad gateway", { status: 502 }))

@@ -1,4 +1,5 @@
 # Twinly roadmap
+- [x] Handle OneDrive video-processing errors with smaller-poster recovery and unavailable-preview tiles; respect full provider cooldowns during scans. Two live affected files verified as Microsoft processing failures; complete live-library check did not finish during verification.
 - [x] Resolve Entire Library freezing: batch cached-tree mapping, stable loader, reused month formatter; real 40,394-file OneDrive opened under one second, year/month and filters responded, reopening made zero extra server calls
 - [x] Sort Entire Library by original capture metadata, then filesystem creation metadata; files without either stay Undated; sorting and library regression tests passed, automatic build OK
 - [x] Open Entire library without duplicate scanning; date-sorted thumbnails and image/video/music filters; real OneDrive showed 2,916 videos and 678 music files, with verified audio play/stop; 38 tests passed and build OK

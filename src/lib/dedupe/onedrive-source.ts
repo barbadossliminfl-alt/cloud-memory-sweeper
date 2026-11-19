@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { trashOneDriveItems, oneDriveDeltaPage, type OdFolder, type OdDeltaFolder, type OdDeltaPage } from "@/lib/onedrive.functions";
 import { buildOneDriveTree } from "./onedrive-tree";
 import { visualCandidates } from "./engine";
+import { oneDriveRetrySeconds } from "../onedrive-retry";
+import { freshUrl } from "../fresh-token";
 
 /** Analyse OneDrive photos/videos via their thumbnails (no full downloads → fast). */
 export async function scanOneDrive(
@@ -17,8 +19,15 @@ export async function scanOneDrive(
   const jobs = all.map((job, idx) => ({ ...job, visual: wanted.has(idx) }));
   const out: MediaItem[] = [];
   let i = 0, done = 0;
+  let resumeAt = 0;
+  const waitForOneDrive = async () => {
+    while (resumeAt > Date.now()) {
+      onProgress(done, jobs.length, "OneDrive is busy — waiting to retry previews…");
+      await new Promise((resolve) => setTimeout(resolve, resumeAt - Date.now()));
+    }
+  };
   await Promise.all(
-    Array.from({ length: Math.min(8, jobs.length) }, async () => {
+    Array.from({ length: Math.min(3, jobs.length) }, async () => {
       while (i < jobs.length) {
         const job = jobs[i++];
         if (!job) break;
@@ -28,8 +37,16 @@ export async function scanOneDrive(
         let phash: string[] = [], tw = 0, th = 0;
         let cropHashes: string[] = [];
         if (visual) try {
-          const res = await fetch(thumb, { signal: AbortSignal.timeout(20000) });
-          if (res.ok) ({ phash, cropHashes, width: tw, height: th } = await withTimeout(res.blob().then(hashImage), 20000));
+          for (let attempt = 0; attempt < 3; attempt++) {
+            await waitForOneDrive();
+            const res = await fetch(freshUrl(thumb) ?? thumb, { signal: AbortSignal.timeout(20000) });
+            if (res.status === 429) {
+              resumeAt = Math.max(resumeAt, Date.now() + oneDriveRetrySeconds(res.headers) * 1000);
+              continue;
+            }
+            if (res.ok) ({ phash, cropHashes, width: tw, height: th } = await withTimeout(res.blob().then(hashImage), 20000));
+            break;
+          }
         } catch { /* exact-match only */ }
         out.push({
           id: it.id, name: it.name, path, kind: it.kind === "video" ? "video" : "image", size: it.size, modified: it.modified,

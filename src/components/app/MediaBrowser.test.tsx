@@ -6,6 +6,17 @@ vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect()
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("Video browsing", () => {
+  it("still opens the original video after its thumbnail fails", async () => {
+    render(<MediaBrowser title="Videos" onBack={() => {}} load={async () => [
+      { id: "video", name: "unavailable.mp4", kind: "video", thumb: "failed.jpg", full: "original.mp4" },
+    ]} />);
+    const tile = await screen.findByRole("button", { name: "Open unavailable.mp4" });
+    fireEvent.error(screen.getByRole("img", { name: "unavailable.mp4" }));
+    fireEvent.click(tile);
+    const video = screen.getByRole("dialog").querySelector("video");
+    expect(video?.getAttribute("src")).toBe("original.mp4");
+    expect(screen.getByRole("button", { name: "Play" })).toBeDefined();
+  });
   it("filters music and opens audio with play, stop, and seeking", async () => {
     render(<MediaBrowser library title="Entire library" onBack={() => {}} load={async () => [
       { id: "song", name: "song.mp3", kind: "audio", thumb: "", full: "song.mp3", createdAt: Date.parse("2026-11-01") },

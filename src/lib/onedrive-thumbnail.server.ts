@@ -1,20 +1,37 @@
 import { graph } from "./onedrive.server";
+import { oneDriveRetrySeconds } from "./onedrive-retry";
 
-const TRANSIENT = new Set([429, 502, 503, 504]);
+const TRANSIENT = new Set([500, 502, 503, 504]);
 
 /** Finish reading upstream bytes before responding, so a broken stream can be retried. */
 export async function oneDriveThumbnail(userId: string, id: string, size: string): Promise<Response> {
+  let rendition = size;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const upstream = await graph(userId, `/me/drive/items/${encodeURIComponent(id)}/thumbnails/0/${size}/content`, {
+      const upstream = await graph(userId, `/me/drive/items/${encodeURIComponent(id)}/thumbnails/0/${rendition}/content`, {
         signal: AbortSignal.timeout(12_000),
       });
       if (!upstream.ok) {
         const body = await upstream.text();
         console.error(`OneDrive thumbnail ${id} failed [${upstream.status}]: ${body}`);
+        // Microsoft sometimes cannot generate a video rendition. Try its smaller
+        // poster once; if unavailable, report a media failure, not an app crash.
+        if (upstream.status === 500 && body.includes("VideoProcessing_")) {
+          if (rendition !== "medium" && attempt < 2) { rendition = "medium"; continue; }
+          return new Response(`Video preview unavailable [${upstream.status}]: ${body}`, {
+            status: 422, headers: { "Cache-Control": "no-store" },
+          });
+        }
+        // Do not retry a 35–60s provider cooldown after only two seconds.
+        // Pass the actual hint to the browser, which pauses subsequent scan jobs.
+        if (upstream.status === 429) return new Response(`Thumbnail failed [429]: ${body}`, {
+          status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(oneDriveRetrySeconds(upstream.headers, body)) },
+        });
         if (TRANSIENT.has(upstream.status) && attempt < 2) {
-          const retryAfter = Number(upstream.headers.get("Retry-After"));
-          const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 2000) : 300 * (attempt + 1);
+          if (upstream.headers.has("Retry-After")) return new Response(`Thumbnail failed [${upstream.status}]: ${body}`, {
+            status: upstream.status, headers: { "Cache-Control": "no-store", "Retry-After": String(oneDriveRetrySeconds(upstream.headers, body)) },
+          });
+          const delay = 300 * (attempt + 1);
           await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }

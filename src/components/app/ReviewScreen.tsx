@@ -10,6 +10,7 @@ import { fmtBytes, fmtDur } from "./format";
 import { cn } from "@/lib/utils";
 import { freshUrl } from "@/lib/fresh-token";
 import { Viewer } from "./MediaBrowser";
+import { MediaThumbnail } from "./MediaThumbnail";
 import { groupDate, yearPages, initialMarked, selectedForYear, filterByKind, type ReviewKind } from "@/lib/dedupe/review";
 
 export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
@@ -196,7 +197,7 @@ function Tile({ item, best, del, onToggle, onOpen }: { item: MediaItem; best: bo
     >
       <Button variant="ghost" onClick={onToggle} aria-label={`${del ? "Keep" : "Mark for trash"} ${item.name}`} aria-pressed={!del} className="relative block aspect-[4/3] h-auto w-full overflow-hidden rounded-none bg-secondary p-0">
         {thumb ? (
-          <img src={thumb} alt={item.name} loading="lazy" className={cn("size-full object-cover transition-all duration-300 group-hover:scale-105", del && "opacity-55 saturate-50")} />
+          <MediaThumbnail src={thumb} name={item.name} video={item.kind === "video"} className={cn("size-full object-cover transition-all duration-300 group-hover:scale-105", del && "opacity-55 saturate-50")} />
         ) : (
           <div className="grid size-full place-items-center text-xs text-muted-foreground">No preview</div>
         )}

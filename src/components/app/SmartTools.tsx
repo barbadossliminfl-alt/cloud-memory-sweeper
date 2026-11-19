@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmTrash } from "./FileActions";
 import { Viewer } from "./MediaBrowser";
+import { MediaThumbnail } from "./MediaThumbnail";
 import { createContext, useContext } from "react";
 import { fmtBytes } from "./format";
 import type { OdFolder } from "@/lib/onedrive.functions";
@@ -33,7 +34,7 @@ function Tile({ item, keep, onToggle, label, thumb }: { item: PlacedItem; keep: 
   return (
     <div className={cn("group relative overflow-hidden rounded-lg bg-muted ring-2 transition", keep ? "ring-keep" : "ring-destructive")}>
       <button type="button" onClick={onToggle} title={`${item.name}\n${item.folderPath}`} className="block w-full text-left">
-        <img src={freshUrl(thumb(item.id))} alt={item.name} loading="lazy" className="aspect-square w-full object-cover" />
+        <MediaThumbnail src={thumb(item.id)} name={item.name} video={video} className="aspect-square w-full object-cover" />
         <div className="space-y-0.5 p-1.5 text-[11px]">
           <div className="truncate font-medium">{item.name}</div>
           <div className="flex justify-between text-muted-foreground"><span>{fmtBytes(item.size)}</span>{item.width > 0 && <span>{item.width}×{item.height}</span>}</div>
