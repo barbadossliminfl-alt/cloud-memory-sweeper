@@ -12,6 +12,23 @@ export function groupDate(group: DuplicateGroup): number {
 
 export const PAGE_SIZE = 40;
 
+export type ReviewKind = "all" | "image" | "video";
+
+/** Keeps only the files of the chosen kind; sets left with no files of that kind drop out. */
+export function filterByKind(groups: DuplicateGroup[], kind: ReviewKind): DuplicateGroup[] {
+  if (kind === "all") return groups;
+  return groups
+    .map((group) => {
+      const items = group.items.filter((item) => item.kind === kind);
+      // A set whose recommended file is the other kind still needs one file kept, so the biggest one wins.
+      const bestId = items.some((item) => item.id === group.bestId)
+        ? group.bestId
+        : items.reduce((best, item) => (best && best.size >= item.size ? best : item), items[0])?.id ?? group.bestId;
+      return { ...group, items, bestId };
+    })
+    .filter((group) => group.items.length > 0);
+}
+
 export function yearPages(groups: DuplicateGroup[]) {
   const sorted = [...groups].sort((a, b) => groupDate(b) - groupDate(a));
   const pages = new Map<string, DuplicateGroup[]>();

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { groupDate, initialMarked, selectedForYear, yearPages } from "./review";
+import { groupDate, initialMarked, selectedForYear, yearPages, filterByKind } from "./review";
 import type { DuplicateGroup, MediaItem } from "./types";
 
 const file = (id: string, date: string): MediaItem => ({ id, name: `${id}.jpg`, path: id, kind: "image", size: 100, modified: Date.parse(date), width: 100, height: 100, phash: [], digest: id, previewUrl: "" });
+const clip = (id: string, date: string): MediaItem => ({ ...file(id, date), kind: "video" });
 const group = (id: string, date: string): DuplicateGroup => ({ id, bestId: `${id}-best`, exact: true, items: [file(`${id}-best`, date), file(`${id}-copy`, date)] });
 
 describe("Year review", () => {
@@ -38,5 +39,20 @@ describe("Year review", () => {
     const pages = yearPages(Array.from({ length: 85 }, (_, i) => group(`g${i}`, "2024-05-01")));
     expect(pages.map((p) => p.groups.length)).toEqual([40, 40, 5]);
     expect(pages.every((p) => p.year === "2024")).toBe(true);
+  });
+  it("shows only the chosen file type and still keeps one file per set", () => {
+    const photo = group("p", "2026-03-01");
+    const video: DuplicateGroup = { id: "v", bestId: "v-best", exact: true, items: [clip("v-best", "2026-03-01"), clip("v-copy", "2026-03-01")] };
+    expect(filterByKind([photo, video], "all").map((g) => g.id)).toEqual(["p", "v"]);
+    expect(filterByKind([photo, video], "image").map((g) => g.id)).toEqual(["p"]);
+    expect(filterByKind([photo, video], "video").map((g) => g.id)).toEqual(["v"]);
+    expect(filterByKind([photo, video], "video").flatMap((g) => g.items).map((i) => i.kind)).toEqual(["video", "video"]);
+  });
+  it("keeps the biggest photo when a mixed set's recommended file is a video", () => {
+    const mixed: DuplicateGroup = { id: "m", bestId: "m-clip", exact: false, items: [clip("m-clip", "2026-03-01"), { ...file("m-small", "2026-03-01"), size: 100 }, { ...file("m-big", "2026-03-01"), size: 900 }] };
+    const photosOnly = filterByKind([mixed], "image")[0];
+    expect(photosOnly?.items.map((i) => i.id)).toEqual(["m-small", "m-big"]);
+    expect(photosOnly?.bestId).toBe("m-big");
+    expect(selectedForYear([photosOnly!], initialMarked([photosOnly!])).map((i) => i.id)).toEqual(["m-small"]);
   });
 });

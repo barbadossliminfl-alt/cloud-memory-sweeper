@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Trash2, Play, Maximize2, Crown, X, RotateCcw, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { Check, Trash2, Play, Maximize2, Crown, X, RotateCcw, ChevronLeft, ChevronRight, Loader2, Image, Film } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -10,7 +10,7 @@ import { fmtBytes, fmtDur } from "./format";
 import { cn } from "@/lib/utils";
 import { freshUrl } from "@/lib/fresh-token";
 import { Viewer } from "./MediaBrowser";
-import { groupDate, yearPages, initialMarked, selectedForYear } from "@/lib/dedupe/review";
+import { groupDate, yearPages, initialMarked, selectedForYear, filterByKind, type ReviewKind } from "@/lib/dedupe/review";
 
 export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
   groups: DuplicateGroup[]; trashName: string;
@@ -23,13 +23,19 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
   const [view, setView] = useState<MediaItem | null>(null);
   const [confirm, setConfirm] = useState(false);
 
+  const [kind, setKind] = useState<ReviewKind>("all");
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [completed, setCompleted] = useState<Set<string>>(new Set());
-  const pages = useMemo(() => yearPages(groups), [groups]);
-  const current = pages[page];
+  const shown = useMemo(() => filterByKind(groups, kind), [groups, kind]);
+  const pages = useMemo(() => yearPages(shown), [shown]);
+  // Counts for the photo / video buttons, so the user can see what each one holds.
+  const counts = useMemo(() => ({ image: filterByKind(groups, "image").length, video: filterByKind(groups, "video").length }), [groups]);
+  // Switching filter can leave fewer pages than before, so never point past the end.
+  const safePage = Math.min(page, Math.max(pages.length - 1, 0));
+  const current = pages[safePage];
   const pageKey = current ? `${current.year}-${current.part}` : "";
   const label = current ? (current.parts > 1 ? `${current.year} · page ${current.part} of ${current.parts}` : current.year) : "";
   const visibleGroups = (current?.groups ?? []).map((group) => ({ ...group, items: group.items.filter((item) => !removed.has(item.id)) }));
@@ -41,13 +47,14 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
       const gone = await onConfirm(doomed);
       setRemoved((previous) => new Set([...previous, ...gone]));
       setMarked((previous) => new Set([...previous].filter((id) => !gone.includes(id))));
-      if (gone.length === doomed.length && current) setCompleted((previous) => new Set([...previous, pageKey]));
+      if (gone.length === doomed.length && current && kind === "all") setCompleted((previous) => new Set([...previous, pageKey]));
       else setError(`${doomed.length - gone.length} files could not be moved. They remain selected for retry.`);
       setConfirm(false);
     } catch { setError("Files could not be moved. Please try again."); setConfirm(false); }
     finally { setBusy(false); }
   };
   const bytes = doomed.reduce((s, i) => s + i.size, 0);
+  const kindWord = kind === "image" ? "photo" : kind === "video" ? "video" : "file";
 
   const toggle = (id: string) => setMarked((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const setGroup = (g: DuplicateGroup, mode: "all" | "none" | "auto") =>
@@ -72,22 +79,44 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
       </div>
     );
 
+  if (!shown.length)
+    return (
+      <div className="grid min-h-[70vh] place-items-center text-center animate-rise">
+        <div>
+          <div className="mx-auto grid size-16 place-items-center rounded-full bg-secondary text-muted-foreground">{kind === "video" ? <Film className="size-8" /> : <Image className="size-8" />}</div>
+          <h2 className="mt-6 text-3xl font-bold">No {kind === "video" ? "videos" : "photos"} in these duplicates</h2>
+          <p className="mt-2 text-muted-foreground">All {groups.length} duplicate sets are {kind === "video" ? "photos" : "videos"}.</p>
+          <Button variant="hero" size="xl" className="mt-8" onClick={() => setKind("all")}>Show all files</Button>
+        </div>
+      </div>
+    );
+
   return (
     <div className="mx-auto max-w-6xl px-4 pb-44 pt-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4 animate-rise">
         <div>
           <h2 className="text-3xl font-bold">Duplicate review · {label}</h2>
           <p className="mt-2 text-muted-foreground">
-            {current?.groups.length} duplicate sets on this page · {groups.length} total
+            {current?.groups.length} duplicate sets on this page · {shown.length} total
           </p>
         </div>
         <Button variant="ghost" onClick={onRestart}><RotateCcw />Start over</Button>
       </div>
 
+      <div className="mt-6 flex flex-wrap gap-2" aria-label="File type filters">
+        {([{ kind: "all", label: "All files", icon: null }, { kind: "image", label: "Photos", icon: Image }, { kind: "video", label: "Videos", icon: Film }] as const).map((filter) => (
+          <Button key={filter.kind} size="sm" variant={kind === filter.kind ? "default" : "outline"} aria-pressed={kind === filter.kind}
+            onClick={() => { setKind((previous) => previous === filter.kind ? "all" : filter.kind); setPage(0); window.scrollTo(0, 0); }}>
+            {filter.icon && <filter.icon className="size-4" />}{filter.label}
+            <span className="text-xs text-muted-foreground">{filter.kind === "all" ? groups.length : counts[filter.kind]}</span>
+          </Button>
+        ))}
+      </div>
+
       <nav aria-label="Review years" className="mt-6 flex flex-wrap items-center justify-between gap-3 border-y py-3">
-        <Button variant="outline" disabled={page === 0 || busy} onClick={() => { setPage((p) => p - 1); window.scrollTo(0, 0); }}><ChevronLeft />Newer</Button>
-        <span className="text-sm tabular-nums">{label} · {page + 1} / {pages.length}</span>
-        <Button variant="outline" disabled={page === pages.length - 1 || busy} onClick={() => { setPage((p) => p + 1); window.scrollTo(0, 0); }}>Older<ChevronRight /></Button>
+        <Button variant="outline" disabled={safePage === 0 || busy} onClick={() => { setPage(safePage - 1); window.scrollTo(0, 0); }}><ChevronLeft />Newer</Button>
+        <span className="text-sm tabular-nums">{label} · {safePage + 1} / {pages.length}</span>
+        <Button variant="outline" disabled={safePage === pages.length - 1 || busy} onClick={() => { setPage(safePage + 1); window.scrollTo(0, 0); }}>Older<ChevronRight /></Button>
       </nav>
       {completed.has(pageKey) && <p role="status" className="mt-5 flex items-center gap-2 text-keep"><Check className="size-4" />{label} reviewed · selected files moved to {trashName}</p>}
       {error && <p role="alert" className="mt-4 text-destructive">{error}</p>}
@@ -125,11 +154,11 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
       <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-4 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="font-semibold">{label} · {doomed.length} {doomed.length === 1 ? "file" : "files"} selected</div>
+            <div className="font-semibold">{label} · {doomed.length} {kindWord}{doomed.length === 1 ? "" : "s"} selected{kind !== "all" ? ` (${kind === "image" ? "photos" : "videos"} only)` : ""}</div>
             <div className="text-xs text-muted-foreground">Frees {fmtBytes(bytes)} · goes to {trashName}</div>
           </div>
           <Button variant="destructive" size="lg" disabled={!doomed.length || busy} onClick={() => setConfirm(true)}>
-            <Trash2 />Trash {doomed.length} red files on this page
+            <Trash2 />Trash {doomed.length} red {kindWord}{doomed.length === 1 ? "" : "s"} on this page
           </Button>
         </div>
       </div>
@@ -137,7 +166,7 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
       <AlertDialog open={confirm} onOpenChange={(open) => { if (!busy) setConfirm(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Move {doomed.length} files on this page to Trash?</AlertDialogTitle>
+            <AlertDialogTitle>Move {doomed.length} {kindWord}{doomed.length === 1 ? "" : "s"} on this page to Trash?</AlertDialogTitle>
             <AlertDialogDescription>
               Only red-bordered files on this page ({label}) will be moved to {trashName}, freeing {fmtBytes(bytes)}. Green-bordered files will stay in your library.
             </AlertDialogDescription>
