@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, Camera, Check, FileClock, HardDrive, Images, RotateCcw, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { Play, Maximize2, ArrowLeft, Camera, Check, FileClock, HardDrive, Images, RotateCcw, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ConfirmTrash } from "./FileActions";
+import { Viewer } from "./MediaBrowser";
+import { createContext, useContext } from "react";
 import { fmtBytes } from "./format";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { placedItems, findBursts, findClutter, spaceHogs, renamePlan, cameraBreakdown, daysLeft, type PlacedItem } from "@/lib/smart-tools";
@@ -13,6 +15,8 @@ import { cn } from "@/lib/utils";
 export interface SmartToolActions {
   trashName: string;
   thumb: (id: string) => string;
+  /** Full-size image or playable video URL. */
+  full: (id: string, kind: "image" | "video" | "audio") => string;
   trash: (ids: string[]) => Promise<void>;
   rename: (items: { id: string; name: string }[]) => Promise<number>;
   restore: (ids: string[]) => Promise<string[]>;
@@ -20,17 +24,25 @@ export interface SmartToolActions {
 
 const PAGE = 60;
 
+const PreviewCtx = createContext<(item: PlacedItem) => void>(() => {});
+
 function Tile({ item, keep, onToggle, label, thumb }: { item: PlacedItem; keep: boolean; onToggle?: (() => void) | undefined; label?: string | undefined; thumb: (id: string) => string }) {
+  const preview = useContext(PreviewCtx);
+  const video = item.kind === "video";
   return (
-    <button type="button" onClick={onToggle} title={`${item.name}\n${item.folderPath}`}
-      className={cn("group relative overflow-hidden rounded-lg bg-muted text-left ring-2 transition", keep ? "ring-keep" : "ring-destructive")}>
-      <img src={thumb(item.id)} alt={item.name} loading="lazy" className="aspect-square w-full object-cover" />
-      <div className="space-y-0.5 p-1.5 text-[11px]">
-        <div className="truncate font-medium">{item.name}</div>
-        <div className="flex justify-between text-muted-foreground"><span>{fmtBytes(item.size)}</span>{item.width > 0 && <span>{item.width}×{item.height}</span>}</div>
-        <div className={cn("font-semibold", keep ? "text-keep" : "text-destructive")}>{label ?? (keep ? "Keep" : "Trash")}</div>
-      </div>
-    </button>
+    <div className={cn("group relative overflow-hidden rounded-lg bg-muted ring-2 transition", keep ? "ring-keep" : "ring-destructive")}>
+      <button type="button" onClick={onToggle} title={`${item.name}\n${item.folderPath}`} className="block w-full text-left">
+        <img src={thumb(item.id)} alt={item.name} loading="lazy" className="aspect-square w-full object-cover" />
+        <div className="space-y-0.5 p-1.5 text-[11px]">
+          <div className="truncate font-medium">{item.name}</div>
+          <div className="flex justify-between text-muted-foreground"><span>{fmtBytes(item.size)}</span>{item.width > 0 && <span>{item.width}×{item.height}</span>}</div>
+          <div className={cn("font-semibold", keep ? "text-keep" : "text-destructive")}>{label ?? (keep ? "Keep" : "Trash")}</div>
+        </div>
+      </button>
+      {video
+        ? <button type="button" onClick={() => preview(item)} aria-label={`Play ${item.name}`} className="absolute left-1/2 top-[calc(50%-1.75rem)] grid size-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-background/80 text-foreground shadow-lg transition hover:scale-110"><Play className="size-5 fill-current" /></button>
+        : <button type="button" onClick={() => preview(item)} aria-label={`View ${item.name}`} className="absolute right-1 top-1 grid size-7 place-items-center rounded-md bg-background/80 text-foreground opacity-0 transition group-hover:opacity-100 focus:opacity-100"><Maximize2 className="size-3.5" /></button>}
+    </div>
   );
 }
 
@@ -232,6 +244,7 @@ const Stat = ({ label, value }: { label: string; value: string }) => <div classN
 
 export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions: SmartToolActions; onBack: () => void }) {
   const items = useMemo(() => placedItems(root), [root]);
+  const [viewing, setViewing] = useState<PlacedItem | null>(null);
   const tabs = [
     { v: "bursts", t: "Burst Cleaner", i: Images },
     { v: "clutter", t: "Clutter Sweeper", i: Sparkles },
@@ -241,6 +254,8 @@ export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions:
     { v: "vault", t: "Trash Vault", i: RotateCcw },
   ];
   return (
+    <PreviewCtx.Provider value={setViewing}>
+    {viewing && <Viewer item={{ id: viewing.id, name: viewing.name, kind: viewing.kind, modified: viewing.modified, thumb: actions.thumb(viewing.id), full: actions.full(viewing.id, viewing.kind) }} onClose={() => setViewing(null)} />}
     <div className="mx-auto max-w-5xl animate-rise px-6 py-10">
       <button onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
       <h2 className="text-3xl font-bold">Smart Tools</h2>
@@ -257,5 +272,6 @@ export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions:
         <TabsContent value="vault" className="mt-4"><Vault actions={actions} /></TabsContent>
       </Tabs>
     </div>
+    </PreviewCtx.Provider>
   );
 }

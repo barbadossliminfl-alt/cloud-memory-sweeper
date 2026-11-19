@@ -316,6 +316,7 @@ function Index() {
   const smartTools: SmartToolActions = {
     trashName: "the OneDrive Recycle Bin",
     thumb: (id) => `/api/onedrive/thumb/${encodeURIComponent(id)}?t=${odToken}`,
+    full: (id, kind) => kind === "image" ? `/api/onedrive/thumb/${encodeURIComponent(id)}?t=${odToken}&size=big` : `/api/onedrive/content/${encodeURIComponent(id)}?t=${odToken}`,
     trash: (ids) => odOps.deleteFiles(ids),
     rename: async (items) => {
       let done = 0, failed = 0;

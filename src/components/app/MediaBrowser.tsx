@@ -99,7 +99,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   );
 }
 
-function Viewer({ item, onClose }: { item: BrowseItem; onClose: () => void }) {
+export function Viewer({ item, onClose }: { item: BrowseItem; onClose: () => void }) {
   const [pos, setPos] = useState(() => ({ x: Math.max(16, (window.innerWidth - Math.min(760, window.innerWidth - 32)) / 2), y: Math.max(16, (window.innerHeight - Math.min(560, window.innerHeight - 32)) / 2) }));
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   useEffect(() => {
