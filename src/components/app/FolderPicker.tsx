@@ -162,7 +162,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
       <p className="mt-2 text-muted-foreground">Scan everything, or choose specific folders. Click a folder name to see what's inside. Right-click a folder (or tap ⋯) to cut, copy, paste, delete or add folders.</p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
-        {[{ k: true, t: "Entire library", d: "Scan everything" }, { k: false, t: "Choose folders", d: "Browse your media folders" }].map((o) => (
+        {[{ k: true, t: "Entire library", d: "Browse everything" }, { k: false, t: "File Management", d: "Organize your media " }].map((o) => (
           <Button variant="ghost"
             key={o.t}
             onClick={() => {
