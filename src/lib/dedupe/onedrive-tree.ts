@@ -71,3 +71,21 @@ export function placeItemsInTree(root: OdFolder, destId: string, items: OdFolder
   };
   return recount(walk(root));
 }
+
+/** Moves a folder (with everything in it) under another folder, fixing paths. Ignores moves into itself. */
+export function moveFolderInTree(root: OdFolder, folderId: string, destId: string): OdFolder {
+  let moving: OdFolder | undefined;
+  const find = (n: OdFolder) => { for (const c of n.children) { if (c.id === folderId) moving = c; else find(c); } };
+  find(root);
+  if (!moving || folderId === destId) return root;
+  const inside = (n: OdFolder): boolean => n.id === destId || n.children.some(inside);
+  if (inside(moving)) return root;
+  const repath = (n: OdFolder, path: string): OdFolder => ({ ...n, path, children: n.children.map((c) => repath(c, `${path}/${c.name}`)) });
+  const m = moving;
+  const walk = (n: OdFolder): OdFolder => {
+    const children = n.children.filter((c) => c.id !== folderId).map(walk);
+    if (n.id === destId) children.push(repath(m, `${n.path}/${m.name}`));
+    return { ...n, children: children.sort((a, b) => a.name.localeCompare(b.name)) };
+  };
+  return recount(walk(root));
+}

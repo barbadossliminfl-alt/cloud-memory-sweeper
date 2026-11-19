@@ -22,7 +22,7 @@ import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
 import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
-import { removeFromTree, addFolderToTree, removeFolderFromTree, placeItemsInTree } from "@/lib/dedupe/onedrive-tree";
+import { removeFromTree, addFolderToTree, removeFolderFromTree, placeItemsInTree, moveFolderInTree } from "@/lib/dedupe/onedrive-tree";
 import { createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems } from "@/lib/onedrive.functions";
 import type { TreeFileOps } from "@/components/app/FolderPicker";
 import { saveOdTree, loadOdTree, clearLibraryCache } from "@/lib/library-cache";
@@ -285,6 +285,18 @@ function Index() {
       }
       if (pending) toast(`${pending} large file${pending === 1 ? " is" : "s are"} still copying in OneDrive.`);
       if (failed) throw new Error(`${failed} file${failed === 1 ? "" : "s"} couldn't be ${mode === "cut" ? "moved" : "copied"}.`);
+    },
+    pasteFolder: async (folder, dest, mode) => {
+      const data = { ids: [(folder as OdFolder).id], destId: (dest as OdFolder).id };
+      if (mode === "cut") {
+        const r = await moveOneDriveItems({ data });
+        if (r.failed.length) throw new Error("Couldn't move that folder.");
+        await updateOdTree((t) => moveFolderInTree(t, data.ids[0]!, data.destId));
+      } else {
+        const r = await copyOneDriveItems({ data });
+        if (r.failed.length) throw new Error("Couldn't copy that folder.");
+        toast("The copied folder will appear in the tree after your next OneDrive refresh.");
+      }
     },
   };
 

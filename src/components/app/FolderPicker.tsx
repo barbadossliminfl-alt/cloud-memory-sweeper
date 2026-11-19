@@ -11,6 +11,7 @@ export interface TreeFileOps<T> {
   deleteFolder: (folder: T) => Promise<void>;
   deleteFiles: (ids: string[]) => Promise<void>;
   paste: (ids: string[], dest: T, mode: "cut" | "copy") => Promise<void>;
+  pasteFolder?: (folder: T, dest: T, mode: "cut" | "copy") => Promise<void>;
 }
 import { MediaBrowser, type BrowseItem } from "./MediaBrowser";
 import { ChevronRight, Folder, FolderOpen, ScanSearch, ArrowLeft } from "lucide-react";
@@ -40,6 +41,14 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
     if (!clip || !ops) return;
     await attempt(() => ops.paste(clip.ids, dest, clip.mode), `${clip.mode === "cut" ? "Moved" : "Copied"} ${clip.ids.length} file${clip.ids.length === 1 ? "" : "s"} to ${dest.name}`);
     if (clip.mode === "cut") setClip(null);
+  };
+  const [folderClip, setFolderClip] = useState<{ mode: "cut" | "copy"; folder: T } | null>(null);
+  const pasteFolderInto = async (dest: T) => {
+    if (!folderClip || !ops?.pasteFolder) return;
+    const { mode, folder } = folderClip;
+    if (dest.path === folder.path || dest.path.startsWith(folder.path + "/")) { toast.error("A folder can't go inside itself."); return; }
+    await attempt(() => ops.pasteFolder!(folder, dest, mode), `${mode === "cut" ? "Moved" : "Copied"} ${folder.name} to ${dest.name}`);
+    if (mode === "cut") setFolderClip(null);
   };
   const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
   const libraryCache = useMemo(() => ({ pending: undefined as Promise<BrowseItem[]> | undefined }), [root, browse, browseLibrary]);
@@ -89,6 +98,9 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => setNewIn(n as T)}>New folder inside</DropdownMenuItem>
               {clip && <DropdownMenuItem onSelect={() => void pasteInto(n as T).catch(() => {})}>Paste {clip.ids.length} here</DropdownMenuItem>}
+              {ops.pasteFolder && n.path !== root.path && <DropdownMenuItem onSelect={() => { setFolderClip({ mode: "cut", folder: n as T }); toast(`${n.name} cut — pick a folder's ⋯ menu to paste`); }}>Cut folder</DropdownMenuItem>}
+              {ops.pasteFolder && n.path !== root.path && <DropdownMenuItem onSelect={() => { setFolderClip({ mode: "copy", folder: n as T }); toast(`${n.name} copied — pick a folder's ⋯ menu to paste`); }}>Copy folder</DropdownMenuItem>}
+              {folderClip && <DropdownMenuItem onSelect={() => void pasteFolderInto(n as T).catch(() => {})}>Paste folder "{folderClip.folder.name}" here</DropdownMenuItem>}
               {n.path !== root.path && <DropdownMenuItem className="text-destructive" onSelect={() => setTrashFolder(n as T)}>Delete folder</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>}
