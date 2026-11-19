@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { Check, Trash2, Play, Maximize2, Crown, X, RotateCcw, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -9,6 +8,8 @@ import {
 import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
 import { fmtBytes, fmtDur } from "./format";
 import { cn } from "@/lib/utils";
+import { freshUrl } from "@/lib/fresh-token";
+import { Viewer } from "./MediaBrowser";
 import { groupDate, yearPages, initialMarked, selectedForYear } from "@/lib/dedupe/review";
 
 export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
@@ -29,6 +30,8 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
   const [completed, setCompleted] = useState<Set<string>>(new Set());
   const pages = useMemo(() => yearPages(groups), [groups]);
   const current = pages[page];
+  const pageKey = current ? `${current.year}-${current.part}` : "";
+  const label = current ? (current.parts > 1 ? `${current.year} · page ${current.part} of ${current.parts}` : current.year) : "";
   const visibleGroups = (current?.groups ?? []).map((group) => ({ ...group, items: group.items.filter((item) => !removed.has(item.id)) }));
   const doomed = selectedForYear(visibleGroups, marked);
   const moveToTrash = async () => {
@@ -38,7 +41,7 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
       const gone = await onConfirm(doomed);
       setRemoved((previous) => new Set([...previous, ...gone]));
       setMarked((previous) => new Set([...previous].filter((id) => !gone.includes(id))));
-      if (gone.length === doomed.length && current) setCompleted((previous) => new Set([...previous, current.year]));
+      if (gone.length === doomed.length && current) setCompleted((previous) => new Set([...previous, pageKey]));
       else setError(`${doomed.length - gone.length} files could not be moved. They remain selected for retry.`);
       setConfirm(false);
     } catch { setError("Files could not be moved. Please try again."); setConfirm(false); }
@@ -73,20 +76,20 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
     <div className="mx-auto max-w-6xl px-4 pb-44 pt-6 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4 animate-rise">
         <div>
-          <h2 className="text-3xl font-bold">Duplicate review · {current?.year}</h2>
+          <h2 className="text-3xl font-bold">Duplicate review · {label}</h2>
           <p className="mt-2 text-muted-foreground">
-            {current?.groups.length} duplicate sets · {pages.length} {pages.length === 1 ? "year" : "years"}
+            {current?.groups.length} duplicate sets on this page · {groups.length} total
           </p>
         </div>
         <Button variant="ghost" onClick={onRestart}><RotateCcw />Start over</Button>
       </div>
 
       <nav aria-label="Review years" className="mt-6 flex flex-wrap items-center justify-between gap-3 border-y py-3">
-        <Button variant="outline" disabled={page === 0 || busy} onClick={() => setPage((p) => p - 1)}><ChevronLeft />Newer year</Button>
-        <span className="text-sm tabular-nums">{current?.year} · {page + 1} / {pages.length}</span>
-        <Button variant="outline" disabled={page === pages.length - 1 || busy} onClick={() => setPage((p) => p + 1)}>Older year<ChevronRight /></Button>
+        <Button variant="outline" disabled={page === 0 || busy} onClick={() => { setPage((p) => p - 1); window.scrollTo(0, 0); }}><ChevronLeft />Newer</Button>
+        <span className="text-sm tabular-nums">{label} · {page + 1} / {pages.length}</span>
+        <Button variant="outline" disabled={page === pages.length - 1 || busy} onClick={() => { setPage((p) => p + 1); window.scrollTo(0, 0); }}>Older<ChevronRight /></Button>
       </nav>
-      {completed.has(current?.year ?? "") && <p role="status" className="mt-5 flex items-center gap-2 text-keep"><Check className="size-4" />{current?.year} reviewed · selected files moved to {trashName}</p>}
+      {completed.has(pageKey) && <p role="status" className="mt-5 flex items-center gap-2 text-keep"><Check className="size-4" />{label} reviewed · selected files moved to {trashName}</p>}
       {error && <p role="alert" className="mt-4 text-destructive">{error}</p>}
       <div className="mt-6 space-y-6">
         {visibleGroups.map((g, gi) => {
@@ -122,11 +125,11 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
       <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-4 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="font-semibold">{current?.year} · {doomed.length} {doomed.length === 1 ? "file" : "files"} selected</div>
+            <div className="font-semibold">{label} · {doomed.length} {doomed.length === 1 ? "file" : "files"} selected</div>
             <div className="text-xs text-muted-foreground">Frees {fmtBytes(bytes)} · goes to {trashName}</div>
           </div>
           <Button variant="destructive" size="lg" disabled={!doomed.length || busy} onClick={() => setConfirm(true)}>
-            <Trash2 />Move {doomed.length} to Trash
+            <Trash2 />Trash {doomed.length} red files on this page
           </Button>
         </div>
       </div>
@@ -134,9 +137,9 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
       <AlertDialog open={confirm} onOpenChange={(open) => { if (!busy) setConfirm(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Move {doomed.length} files from {current?.year} to Trash?</AlertDialogTitle>
+            <AlertDialogTitle>Move {doomed.length} files on this page to Trash?</AlertDialogTitle>
             <AlertDialogDescription>
-              Only red-bordered files from {current?.year} will be moved to {trashName}, freeing {fmtBytes(bytes)}. Green-bordered files will stay in your library.
+              Only red-bordered files on this page ({label}) will be moved to {trashName}, freeing {fmtBytes(bytes)}. Green-bordered files will stay in your library.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -148,23 +151,13 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog open={!!view} onOpenChange={(o) => !o && setView(null)}>
-        <DialogContent className="max-w-5xl border-none bg-card p-2">
-          <DialogTitle className="sr-only">{view?.name}</DialogTitle>
-          {view?.kind === "video" ? (
-            <video src={view.previewUrl} controls autoPlay className="max-h-[80vh] w-full rounded-lg bg-background" />
-          ) : view ? (
-            <img src={view.previewUrl} alt={view.name} className="max-h-[80vh] w-full rounded-lg object-contain" />
-          ) : null}
-          {view && <div className="px-2 pb-1 text-sm text-muted-foreground">{view.path} · {view.width}×{view.height} · {fmtBytes(view.size)}</div>}
-        </DialogContent>
-      </Dialog>
+      {view && <Viewer item={{ id: view.id, name: view.name, kind: view.kind, modified: view.modified, thumb: freshUrl(view.posterUrl ?? view.previewUrl) ?? "", full: freshUrl(view.previewUrl) ?? "" }} onClose={() => setView(null)} />}
     </div>
   );
 }
 
 function Tile({ item, best, del, onToggle, onOpen }: { item: MediaItem; best: boolean; del: boolean; onToggle: () => void; onOpen: () => void }) {
-  const thumb = item.kind === "video" ? item.posterUrl : item.previewUrl;
+  const thumb = freshUrl(item.kind === "video" ? item.posterUrl : item.previewUrl);
   return (
     <div
       className={cn(

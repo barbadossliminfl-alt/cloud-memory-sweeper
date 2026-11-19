@@ -28,8 +28,8 @@ export async function scanOneDrive(
         let phash: string[] = [], tw = 0, th = 0;
         let cropHashes: string[] = [];
         if (visual) try {
-          const res = await fetch(thumb);
-          if (res.ok) ({ phash, cropHashes, width: tw, height: th } = await hashImage(await res.blob()));
+          const res = await fetch(thumb, { signal: AbortSignal.timeout(20000) });
+          if (res.ok) ({ phash, cropHashes, width: tw, height: th } = await withTimeout(res.blob().then(hashImage), 20000));
         } catch { /* exact-match only */ }
         out.push({
           id: it.id, name: it.name, path, kind: it.kind === "video" ? "video" : "image", size: it.size, modified: it.modified,
@@ -64,4 +64,8 @@ export async function loadOneDriveTree(onFound: (found: number) => void): Promis
     cursor = page.next;
   } while (cursor);
   return buildOneDriveTree([...folders.values()], [...items.values()]);
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error("timeout")), ms))]);
 }

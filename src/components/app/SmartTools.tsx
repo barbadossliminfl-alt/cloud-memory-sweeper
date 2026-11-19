@@ -1,3 +1,4 @@
+import { freshUrl } from "@/lib/fresh-token";
 import { useMemo, useState } from "react";
 import { Play, Maximize2, ArrowLeft, Camera, Check, FileClock, HardDrive, Images, RotateCcw, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
@@ -32,7 +33,7 @@ function Tile({ item, keep, onToggle, label, thumb }: { item: PlacedItem; keep: 
   return (
     <div className={cn("group relative overflow-hidden rounded-lg bg-muted ring-2 transition", keep ? "ring-keep" : "ring-destructive")}>
       <button type="button" onClick={onToggle} title={`${item.name}\n${item.folderPath}`} className="block w-full text-left">
-        <img src={thumb(item.id)} alt={item.name} loading="lazy" className="aspect-square w-full object-cover" />
+        <img src={freshUrl(thumb(item.id))} alt={item.name} loading="lazy" className="aspect-square w-full object-cover" />
         <div className="space-y-0.5 p-1.5 text-[11px]">
           <div className="truncate font-medium">{item.name}</div>
           <div className="flex justify-between text-muted-foreground"><span>{fmtBytes(item.size)}</span>{item.width > 0 && <span>{item.width}×{item.height}</span>}</div>

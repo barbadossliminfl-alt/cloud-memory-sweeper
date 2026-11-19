@@ -11,17 +11,17 @@ it("keeps a chosen copy, requires confirmation, moves only current-year red file
   const onConfirm = vi.fn(async (items: MediaItem[]) => items.map((item) => item.id));
   render(<ReviewScreen groups={[group("new", 2026), group("old", 2020)]} trashName="OneDrive Recycle Bin" onConfirm={onConfirm} onRestart={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Keep new-copy.jpg" }));
-  fireEvent.click(screen.getByRole("button", { name: "Move 1 to Trash" }));
+  fireEvent.click(screen.getByRole("button", { name: "Trash 1 red files on this page" }));
   expect(onConfirm).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(onConfirm).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Move 1 to Trash" }));
+  fireEvent.click(screen.getByRole("button", { name: "Trash 1 red files on this page" }));
   fireEvent.click(screen.getByRole("button", { name: "Yes, move to Trash" }));
   await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
   expect(onConfirm.mock.calls[0]?.[0].map((item) => item.id)).toEqual(["new-extra"]);
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-  fireEvent.click(screen.getByRole("button", { name: "Older year" }));
-  fireEvent.click(screen.getByRole("button", { name: "Move 2 to Trash" }));
+  fireEvent.click(screen.getByRole("button", { name: "Older" }));
+  fireEvent.click(screen.getByRole("button", { name: "Trash 2 red files on this page" }));
   fireEvent.click(screen.getByRole("button", { name: "Yes, move to Trash" }));
   await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(2));
   expect(onConfirm.mock.calls[1]?.[0].map((item) => item.id)).toEqual(["old-copy", "old-extra"]);
@@ -30,8 +30,8 @@ it("keeps a chosen copy, requires confirmation, moves only current-year red file
 it("keeps failed files available for a retry", async () => {
   const onConfirm = vi.fn(async () => ["new-copy"]);
   render(<ReviewScreen groups={[group("new", 2026)]} trashName="OneDrive Recycle Bin" onConfirm={onConfirm} onRestart={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: "Move 2 to Trash" }));
+  fireEvent.click(screen.getByRole("button", { name: "Trash 2 red files on this page" }));
   fireEvent.click(screen.getByRole("button", { name: "Yes, move to Trash" }));
   await screen.findByRole("alert");
-  expect(screen.getByRole("button", { name: "Move 1 to Trash" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Trash 1 red files on this page" })).toBeEnabled();
 });

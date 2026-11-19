@@ -10,15 +10,22 @@ export function groupDate(group: DuplicateGroup): number {
   return recommended ? mediaDate(recommended) : 0;
 }
 
+export const PAGE_SIZE = 40;
+
 export function yearPages(groups: DuplicateGroup[]) {
   const sorted = [...groups].sort((a, b) => groupDate(b) - groupDate(a));
   const pages = new Map<string, DuplicateGroup[]>();
   for (const group of sorted) {
     const date = groupDate(group);
     const year = date ? String(new Date(date).getUTCFullYear()) : "Undated";
-    pages.set(year, [...(pages.get(year) ?? []), group]);
+    const list = pages.get(year);
+    if (list) list.push(group); else pages.set(year, [group]);
   }
-  return [...pages].map(([year, groups]) => ({ year, groups }));
+  // Large years are split into pages of PAGE_SIZE sets so the review stays responsive.
+  return [...pages].flatMap(([year, groups]) => {
+    const count = Math.ceil(groups.length / PAGE_SIZE);
+    return Array.from({ length: count }, (_, i) => ({ year, part: i + 1, parts: count, groups: groups.slice(i * PAGE_SIZE, (i + 1) * PAGE_SIZE) }));
+  });
 }
 
 export function initialMarked(groups: DuplicateGroup[]) {

@@ -1,3 +1,4 @@
+import { freshUrl } from "@/lib/fresh-token";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ArrowLeft, Play, Pause, Square, Volume2, VolumeX, Maximize, X, Loader2, Folder, Music, Image, Film } from "lucide-react";
@@ -82,7 +83,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
         <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
           {section.items.map((it) => (
             <Button variant="ghost" key={it.id} onClick={() => { if (!selecting) { setOpen(it); return; } setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} title={it.name} aria-label={selecting ? `Select ${it.name}` : `Open ${it.name}`} aria-pressed={selecting ? picked.has(it.id) : undefined} className={`${selecting && picked.has(it.id) ? "ring-2 " : ""}group relative aspect-square h-auto w-full overflow-hidden rounded-xl bg-muted p-0 ring-primary transition hover:ring-2`}>
-              {it.kind === "audio" ? <span className="flex size-full flex-col items-center justify-between p-3"><Music className="size-6 text-primary" /><span className="w-full truncate text-xs">{it.name}</span></span> : <img src={it.thumb} alt={it.name} loading="lazy" className="size-full object-cover transition group-hover:scale-105" />}
+              {it.kind === "audio" ? <span className="flex size-full flex-col items-center justify-between p-3"><Music className="size-6 text-primary" /><span className="w-full truncate text-xs">{it.name}</span></span> : <img src={freshUrl(it.thumb)} alt={it.name} loading="lazy" className="size-full object-cover transition group-hover:scale-105" />}
               {actions && !library && <span role="checkbox" aria-checked={picked.has(it.id)} aria-label={`Select ${it.name}`} onClick={(e) => { e.stopPropagation(); setSelecting(true); setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} className={`absolute left-2 top-2 z-10 grid size-6 cursor-pointer place-items-center rounded-md border-2 border-primary ${picked.has(it.id) ? "bg-primary text-primary-foreground" : "bg-background/70"}`}>{picked.has(it.id) && <Check className="size-4" />}</span>}
               {it.kind !== "image" && !selecting && (
                 <span className="absolute inset-0 grid place-items-center">
@@ -132,8 +133,8 @@ export function Viewer({ item, onClose }: { item: BrowseItem; onClose: () => voi
         </div>
         <div className="relative min-h-0 flex-1 bg-background">
           {item.kind === "image"
-            ? <img src={item.full} alt={item.name} className="size-full object-contain" />
-            : <VideoPlayer src={item.full} poster={item.thumb} audio={item.kind === "audio"} />}
+            ? <img src={freshUrl(item.full)} alt={item.name} className="size-full object-contain" />
+            : <VideoPlayer src={freshUrl(item.full) ?? ""} poster={freshUrl(item.thumb)} audio={item.kind === "audio"} />}
         </div>
         <span className="pointer-events-none absolute bottom-1 right-1 text-[10px] text-muted-foreground">⇲</span>
       </div>

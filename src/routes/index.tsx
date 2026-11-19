@@ -186,7 +186,9 @@ function Index() {
   const onProgress = (done: number, total: number, current: string) =>
     setProgress((p) => ({ done, total, current: current || p.current }));
 
-  const finish = (items: MediaItem[]) => {
+  const finish = async (items: MediaItem[]) => {
+    setProgress((p) => ({ ...p, current: "Grouping duplicates…" }));
+    await new Promise((r) => setTimeout(r, 30));
     setGroups(groupDuplicates(items));
     setStep("review");
   };
@@ -228,7 +230,7 @@ function Index() {
     setStep("scanning");
     setProgress({ done: 0, total: 0, current: "" });
     try {
-      finish(source === "onedrive"
+      await finish(source === "onedrive"
         ? await scanOneDrive(folders as OdFolder[], onProgress)
         : await scanFolders(folders as FolderNode[], onProgress));
     } catch { toast.error("Couldn't finish the duplicate search. Please try again."); setStep("folders"); }
@@ -339,7 +341,7 @@ function Index() {
     setStep("scanning");
     setTrashName("the Recycle Bin");
     setProgress({ done: 0, total: 0, current: "Preparing sample photos" });
-    finish(await buildDemoLibrary([demo1, demo2, demo3, demo4], onProgress));
+    await finish(await buildDemoLibrary([demo1, demo2, demo3, demo4], onProgress));
   };
 
   const doDelete = async (items: MediaItem[]): Promise<string[]> => {

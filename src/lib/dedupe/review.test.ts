@@ -34,4 +34,9 @@ describe("Year review", () => {
     expect(selectedForYear([newest], marked)).toEqual([]);
     expect(selectedForYear([older], marked).map((item) => item.id)).toEqual(["old-copy"]);
   });
+  it("splits a large year into pages of 40 sets", () => {
+    const pages = yearPages(Array.from({ length: 85 }, (_, i) => group(`g${i}`, "2024-05-01")));
+    expect(pages.map((p) => p.groups.length)).toEqual([40, 40, 5]);
+    expect(pages.every((p) => p.year === "2024")).toBe(true);
+  });
 });
