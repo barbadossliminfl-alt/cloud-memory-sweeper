@@ -134,7 +134,7 @@ export function Viewer({ item, onClose }: { item: BrowseItem; onClose: () => voi
         <div className="relative min-h-0 flex-1 bg-background">
           {item.kind === "image"
             ? <img src={freshUrl(item.full)} alt={item.name} className="size-full object-contain" />
-            : <VideoPlayer src={freshUrl(item.full) ?? ""} poster={freshUrl(item.thumb)} audio={item.kind === "audio"} />}
+            : <VideoPlayer src={freshUrl(item.full) ?? ""} poster={freshUrl(item.thumb) ?? ""} audio={item.kind === "audio"} />}
         </div>
         <span className="pointer-events-none absolute bottom-1 right-1 text-[10px] text-muted-foreground">⇲</span>
       </div>
