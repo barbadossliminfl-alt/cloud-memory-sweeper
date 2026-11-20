@@ -80,3 +80,53 @@ export function FileToolbar({ actions, selecting, setSelecting, selected, clearS
     </div>
   );
 }
+
+/** Name + 6-digit PIN (entered twice) for a new private folder. */
+export function NewPrivateFolderDialog({ open, onOpenChange, onCreate }: { open: boolean; onOpenChange: (o: boolean) => void; onCreate: (name: string, pin: string) => Promise<void> }) {
+  const [name, setName] = useState("Private");
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [busy, setBusy] = useState(false);
+  const valid = !!name.trim() && /^\d{6}$/.test(pin) && pin === pin2;
+  const digits = (s: string) => s.replace(/\D/g, "").slice(0, 6);
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) { setPin(""); setPin2(""); } onOpenChange(o); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>New private folder</DialogTitle></DialogHeader>
+        <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if (!valid) return; setBusy(true); try { await onCreate(name.trim(), pin); onOpenChange(false); setName("Private"); setPin(""); setPin2(""); } catch { /* toast shown by caller */ } finally { setBusy(false); } }}>
+          <Input autoFocus aria-label="Folder name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
+          <Input aria-label="6-digit PIN" placeholder="Create a 6-digit PIN" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPin(digits(e.target.value))} />
+          <Input aria-label="Confirm PIN" placeholder="Enter the PIN again" type="password" inputMode="numeric" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(digits(e.target.value))} />
+          {pin2.length === 6 && pin !== pin2 && <p className="text-sm text-destructive">The PINs don't match.</p>}
+          <p className="text-xs text-muted-foreground">You'll need this PIN to open the folder in Cloud Breeze. It can't be recovered if you forget it.</p>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={busy || !valid}>Create</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Asks for the 6-digit PIN of a private folder. */
+export function UnlockDialog({ folder, onOpenChange, onUnlock }: { folder: string | null; onOpenChange: (o: boolean) => void; onUnlock: (pin: string) => Promise<boolean> }) {
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState(false);
+  return (
+    <Dialog open={!!folder} onOpenChange={(o) => { if (!o) { setPin(""); setWrong(false); } onOpenChange(o); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Unlock "{folder}"</DialogTitle></DialogHeader>
+        <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if (pin.length !== 6) return; setBusy(true); try { const ok = await onUnlock(pin); if (ok) { setPin(""); setWrong(false); onOpenChange(false); } else { setWrong(true); setPin(""); } } finally { setBusy(false); } }}>
+          <Input autoFocus aria-label="PIN" placeholder="6-digit PIN" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => { setWrong(false); setPin(e.target.value.replace(/\D/g, "").slice(0, 6)); }} />
+          {wrong && <p className="text-sm text-destructive">Wrong PIN. Try again.</p>}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={busy || pin.length !== 6}>Unlock</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

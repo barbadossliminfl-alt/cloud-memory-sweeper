@@ -58,3 +58,14 @@ describe("file management tree updates", () => {
     expect(removeFolderFromTree(tree, "a").total).toBe(0);
   });
 });
+
+describe("private folders", () => {
+  it("keeps an empty PIN-protected folder in the tree and marks it private", async () => {
+    const { buildOneDriveTree } = await import("./onedrive-tree");
+    const t = buildOneDriveTree(
+      [{ id: "r", name: "root", parentId: null, root: true }, { id: "p", name: "Secret", parentId: "r", root: false }, { id: "e", name: "Empty", parentId: "r", root: false }],
+      [], new Set(["p"]),
+    );
+    expect(t.children.map((c) => [c.name, c.private])).toEqual([["Secret", true]]);
+  });
+});

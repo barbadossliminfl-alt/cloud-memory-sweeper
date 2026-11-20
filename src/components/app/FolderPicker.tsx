@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
-import { MoreHorizontal, RefreshCw } from "lucide-react";
+import { Lock, LockOpen, MoreHorizontal, RefreshCw } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { NewFolderDialog, ConfirmTrash } from "./FileActions";
+import { NewFolderDialog, ConfirmTrash, NewPrivateFolderDialog, UnlockDialog } from "./FileActions";
 import { toast } from "sonner";
 
 /** Cloud file operations the folder tree can perform; the owner updates the tree after each. */
@@ -15,6 +15,10 @@ export interface TreeFileOps<T> {
   deleteFiles: (ids: string[]) => Promise<void>;
   paste: (ids: string[], dest: T, mode: "cut" | "copy") => Promise<void>;
   pasteFolder?: (folder: T, dest: T, mode: "cut" | "copy") => Promise<void>;
+  /** PIN-protected folders. */
+  isPrivate?: (folder: T) => boolean;
+  createPrivateFolder?: (parent: T, name: string, pin: string) => Promise<void>;
+  unlock?: (folder: T, pin: string) => Promise<boolean>;
 }
 import { MediaBrowser, type BrowseItem } from "./MediaBrowser";
 import { SmartTools, type SmartToolActions } from "./SmartTools";
@@ -31,6 +35,17 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
   const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
   const [showTree, setShowTree] = useState(false);
   const everything = sel.size === all.length;
+  // Private folders stay locked (hidden from browsing, library, tools and scans) until their PIN is entered this session.
+  const [unlocked, setUnlocked] = useState<Set<string>>(() => new Set());
+  const [privateIn, setPrivateIn] = useState<T | null>(null);
+  const [unlocking, setUnlocking] = useState<T | null>(null);
+  const isPriv = (n: TreeNode) => !!ops?.isPrivate?.(n as T);
+  const locked = (n: TreeNode) => isPriv(n) && !unlocked.has(n.path);
+  const lockedPaths = all.filter(locked).map((n) => n.path);
+  const hidden = (n: TreeNode) => lockedPaths.some((p) => n.path === p || n.path.startsWith(p + "/"));
+  const visibleAll = all.filter((n) => !hidden(n));
+  const prune = (n: T): T => ({ ...n, children: n.children.filter((c) => !hidden(c)).map((c) => prune(c as T)) });
+  const openFolder = (n: T) => { if (locked(n)) setUnlocking(n); else setStack([n]); };
   // Folders are remembered by path so the view survives tree updates after file operations.
   const [stackPaths, setStackPaths] = useState<string[]>([]);
   const byPath = useMemo(() => new Map(all.map((n) => [n.path, n as T])), [all]);
@@ -70,26 +85,31 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
   const loadLibrary = useCallback(async () => {
     if (!browse) return [];
     libraryCache.pending ??= (async () => {
-      if (browseLibrary) return browseLibrary(root, all);
+      if (browseLibrary) return browseLibrary(root, visibleAll);
       const result: BrowseItem[] = [];
-      for (const folder of all) {
+      for (const folder of visibleAll) {
         for (const item of await browse(folder)) result.push(item);
       }
       return result;
     })().catch((error: unknown) => { libraryCache.pending = undefined; throw error; });
     return libraryCache.pending;
-  }, [all, browse, browseLibrary, root, libraryCache]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, browse, browseLibrary, root, libraryCache, lockedPaths.join("|")]);
 
   const toggle = (n: TreeNode, on: boolean) => {
     const next = new Set(sel);
     flatten(n).forEach((c) => (on ? next.add(c.path) : next.delete(c.path)));
     setSel(next);
   };
-  const chosen = all.filter((n) => sel.has(n.path));
+  const chosen = visibleAll.filter((n) => sel.has(n.path));
   const fileCount = chosen.reduce((s, n) => s + n.count, 0);
 
   const menuItems = (n: T, Item: typeof DropdownMenuItem) => !ops ? null : (<>
               <Item onSelect={() => setNewIn(n as T)}>New folder inside</Item>
+              {ops.createPrivateFolder && !locked(n) && <Item onSelect={() => setPrivateIn(n as T)}>New private folder (PIN)</Item>}
+              {isPriv(n) && (locked(n)
+                ? <Item onSelect={() => setUnlocking(n as T)}>Unlock with PIN</Item>
+                : <Item onSelect={() => setUnlocked((u) => { const x = new Set(u); x.delete(n.path); return x; })}>Lock folder</Item>)}
               {clip && <Item onSelect={() => void pasteInto(n as T).catch(() => {})}>Paste {clip.ids.length} here</Item>}
               {ops.pasteFolder && n.path !== root.path && <Item onSelect={() => { setFolderClip({ mode: "cut", folder: n as T }); toast(`${n.name} cut — right-click a folder to paste`); }}>Cut folder</Item>}
               {ops.pasteFolder && n.path !== root.path && <Item onSelect={() => { setFolderClip({ mode: "copy", folder: n as T }); toast(`${n.name} copied — right-click a folder to paste`); }}>Copy folder</Item>}
@@ -112,11 +132,11 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
             <ChevronRight className="size-4" />
           </button>
           <Checkbox checked={state} onCheckedChange={(v) => toggle(n, v === true)} />
-          {isOpen ? <FolderOpen className="size-4 text-primary" /> : <Folder className="size-4 text-primary" />}
-          {browse && (n.count > 0 || n.children.length > 0)
-            ? <button onClick={() => setStack([n as T])} className="flex-1 truncate text-left text-sm hover:text-primary hover:underline" title="Open folder">{n.name}</button>
+          {isPriv(n) ? (locked(n) ? <Lock className="size-4 text-primary" aria-label="Locked private folder" /> : <LockOpen className="size-4 text-primary" aria-label="Unlocked private folder" />) : isOpen ? <FolderOpen className="size-4 text-primary" /> : <Folder className="size-4 text-primary" />}
+          {browse && (n.count > 0 || n.children.length > 0 || isPriv(n))
+            ? <button onClick={() => openFolder(n as T)} className="flex-1 truncate text-left text-sm hover:text-primary hover:underline" title="Open folder">{n.name}</button>
             : <span className="flex-1 truncate text-sm">{n.name}</span>}
-          <span className="text-xs tabular-nums text-muted-foreground">{n.total.toLocaleString()}</span>
+          <span className="text-xs tabular-nums text-muted-foreground">{locked(n) ? "Locked" : n.total.toLocaleString()}</span>
           {ops && <DropdownMenu>
             <DropdownMenuTrigger asChild><button className="grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Actions for ${n.name}`}><MoreHorizontal className="size-4" /></button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -127,19 +147,19 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
         </ContextMenuTrigger>
         {ops && <ContextMenuContent>{menuItems(n as T, ContextMenuItem as unknown as typeof DropdownMenuItem)}</ContextMenuContent>}
         </ContextMenu>
-        {isOpen && n.children.map((c) => <Row key={c.path} n={c} depth={depth + 1} />)}
+        {isOpen && !locked(n) && n.children.map((c) => <Row key={c.path} n={c} depth={depth + 1} />)}
       </>
     );
   };
 
-  if (tools && smartTools) return <SmartTools root={root as unknown as OdFolder} actions={smartTools} onBack={() => setTools(false)} />;
+  if (tools && smartTools) return <SmartTools root={prune(root) as unknown as OdFolder} actions={smartTools} onBack={() => setTools(false)} />;
   if (library) return <MediaBrowser title="Entire library" library load={loadLibrary} onBack={() => setLibrary(false)} />;
   if (viewing) return (
     <MediaBrowser
       title={viewing.name}
       load={loadViewing}
       onBack={() => setStack((s) => s.slice(0, -1))}
-      subfolders={viewing.children.map((c) => ({ key: c.path, name: c.name, count: c.total }))}
+      subfolders={viewing.children.filter((c) => !locked(c)).map((c) => ({ key: c.path, name: c.name, count: c.total }))}
       actions={ops ? {
         clipboard: clip && { mode: clip.mode, count: clip.ids.length },
         trashName: ops.trashName,
@@ -191,6 +211,12 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
         <Row n={root} depth={0} />
       </div>}
       {ops && <>
+        {ops.createPrivateFolder && <NewPrivateFolderDialog open={!!privateIn} onOpenChange={(o) => !o && setPrivateIn(null)} onCreate={async (name, pin) => { const p = privateIn; if (p) { await attempt(() => ops.createPrivateFolder!(p, name, pin), `Created private folder ${name}`); setOpen((o) => new Set([...o, p.path])); } }} />}
+        {ops.unlock && <UnlockDialog folder={unlocking?.name ?? null} onOpenChange={(o) => !o && setUnlocking(null)} onUnlock={async (pin) => {
+          const f = unlocking; if (!f) return false;
+          try { const ok = await ops.unlock!(f, pin); if (ok) { setUnlocked((u) => new Set([...u, f.path])); toast.success(`${f.name} unlocked`); } return ok; }
+          catch (e) { toast.error((e as Error).message || "Couldn't check the PIN."); return false; }
+        }} />}
         <NewFolderDialog open={!!newIn} onOpenChange={(o) => !o && setNewIn(null)} onCreate={async (name) => { if (newIn) { await attempt(() => ops.createFolder(newIn, name), `Created ${name}`); setOpen((o) => new Set([...o, newIn.path])); } }} />
         <ConfirmTrash open={!!trashFolder} onOpenChange={(o) => !o && setTrashFolder(null)} what={`"${trashFolder?.name ?? ""}" and everything in it`} trashName={ops.trashName}
           onConfirm={() => { const f = trashFolder; if (f) void attempt(() => ops.deleteFolder(f), `Moved ${f.name} to ${ops.trashName}`).catch(() => {}); }} />

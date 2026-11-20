@@ -25,6 +25,8 @@ export interface OdFolder {
   children: OdFolder[];
   items: OdItem[];
   music?: OdItem[];
+  /** Holds a Cloud Breeze PIN file. */
+  private?: boolean;
   count: number;
   total: number;
 }
@@ -67,7 +69,7 @@ function toItem(g: GraphItem): OdItem | null {
 }
 
 export interface OdDeltaFolder { id: string; name: string; parentId: string | null; root: boolean }
-export interface OdDeltaPage { folders: OdDeltaFolder[]; items: (OdItem & { parentId: string })[]; removed: string[]; next: string | null }
+export interface OdDeltaPage { folders: OdDeltaFolder[]; items: (OdItem & { parentId: string })[]; removed: string[]; next: string | null; vaults?: string[] }
 
 const FIRST_PAGE = `/me/drive/root/delta?$top=999&$select=${SELECT},parentReference,root,deleted`;
 const CURSOR = /^\/(me\/drive|drives\/[\w!.-]+)\/(root|items\/[\w!.-]+)\/delta\?/;
@@ -89,14 +91,16 @@ export const oneDriveDeltaPage = createServerFn({ method: "POST" })
     const folders: OdDeltaFolder[] = [];
     const items: (OdItem & { parentId: string })[] = [];
     const removed: string[] = [];
+    const vaults: string[] = [];
     for (const g of page.value) {
       if (g.deleted) { removed.push(g.id); continue; }
       const parentId = g.parentReference?.id ?? null;
       if (g.folder || g.root) folders.push({ id: g.id, name: g.name, parentId, root: !!g.root });
+      else if (g.name === ".cb-vault.json" && parentId) vaults.push(parentId);
       else { const it = parentId ? toItem(g) : null; if (it && parentId) items.push({ ...it, parentId }); else removed.push(g.id); }
     }
     const link = page["@odata.nextLink"];
-    return { folders, items, removed, next: link ? link.replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : null };
+    return { folders, items, removed, vaults, next: link ? link.replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "") : null };
   });
 
 /** Moves files to the OneDrive Recycle Bin (Graph DELETE is a soft delete). */
@@ -238,4 +242,69 @@ export const restoreOneDriveItems = createServerFn({ method: "POST" })
       }));
     }
     return { restored, failed };
+  });
+
+// ---------- PIN-protected private folders ----------
+const VAULT_FILE = ".cb-vault.json";
+const PIN = /^\d{6}$/;
+const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b)));
+async function pinHash(pin: string, salt: Uint8Array<ArrayBuffer>) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return b64(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, key, 256));
+}
+
+/** Creates a folder protected by a 6-digit PIN; only a salted hash of the PIN is stored in OneDrive. */
+export const createPrivateFolder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { parentId: string; name: string; pin: string }) => {
+    const name = typeof d?.name === "string" ? d.name.trim() : "";
+    if (typeof d?.parentId !== "string" || !ID.test(d.parentId)) throw new Error("Invalid folder");
+    if (!name || name.length > 200 || /["*:<>?/\\|]/.test(name) || /[. ]$/.test(name)) throw new Error("That folder name isn't allowed.");
+    if (typeof d.pin !== "string" || !PIN.test(d.pin)) throw new Error("The PIN must be exactly 6 digits.");
+    return { parentId: d.parentId, name, pin: d.pin };
+  })
+  .handler(async ({ data, context }) => {
+    const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(data.parentId)}/children`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: data.name, folder: {}, "@microsoft.graph.conflictBehavior": "rename" }),
+    });
+    if (!res.ok) { const b = await res.text(); console.error(`Create private folder failed [${res.status}]: ${b}`); throw new Error(`Couldn't create the folder [${res.status}]`); }
+    const g = (await res.json()) as { id: string; name: string };
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const body = JSON.stringify({ v: 1, salt: b64(salt), hash: await pinHash(data.pin, salt) });
+    const put = await graph(context.userId, `/me/drive/items/${encodeURIComponent(g.id)}:/${VAULT_FILE}:/content`, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+    if (!put.ok) {
+      console.error(`Vault file failed [${put.status}]: ${await put.text()}`);
+      await graph(context.userId, `/me/drive/items/${encodeURIComponent(g.id)}`, { method: "DELETE" });
+      throw new Error(`Couldn't protect the folder [${put.status}]`);
+    }
+    return { id: g.id, name: g.name };
+  });
+
+/** Ids of folders that hold a Cloud Breeze PIN file. */
+export const listPrivateFolders = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const res = await graph(context.userId, `/me/drive/root/search(q='${VAULT_FILE}')?$select=name,parentReference&$top=200`);
+    if (!res.ok) { console.error(`Private folder search failed [${res.status}]: ${await res.text()}`); return { ids: [] as string[] }; }
+    const j = (await res.json()) as { value: { name: string; parentReference?: { id?: string } }[] };
+    return { ids: j.value.filter((v) => v.name === VAULT_FILE && v.parentReference?.id).map((v) => v.parentReference!.id!) };
+  });
+
+/** Checks a PIN against the folder's stored hash. */
+export const unlockPrivateFolder = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { folderId: string; pin: string }) => {
+    if (typeof d?.folderId !== "string" || !ID.test(d.folderId) || typeof d.pin !== "string" || !PIN.test(d.pin)) throw new Error("Enter your 6-digit PIN.");
+    return d;
+  })
+  .handler(async ({ data, context }) => {
+    const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(data.folderId)}:/${VAULT_FILE}:/content`);
+    if (!res.ok) { console.error(`Vault read failed [${res.status}]: ${await res.text()}`); throw new Error(`Couldn't check the PIN [${res.status}]`); }
+    const v = (await res.json()) as { salt: string; hash: string };
+    const salt = Uint8Array.from(atob(v.salt), (c) => c.charCodeAt(0));
+    const h = await pinHash(data.pin, salt);
+    let diff = h.length ^ v.hash.length;
+    for (let i = 0; i < Math.min(h.length, v.hash.length); i++) diff |= h.charCodeAt(i) ^ v.hash.charCodeAt(i);
+    return { ok: diff === 0 };
   });

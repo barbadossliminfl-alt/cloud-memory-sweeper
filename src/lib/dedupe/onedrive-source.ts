@@ -73,16 +73,18 @@ export async function loadOneDriveTree(onFound: (found: number) => void): Promis
   // Microsoft may list the same file more than once while paging; keep one entry per id (latest wins).
   const folders = new Map<string, OdDeltaFolder>();
   const items = new Map<string, OdDeltaPage["items"][number]>();
+  const vaults = new Set<string>();
   let cursor: string | null = null;
   do {
     const page: OdDeltaPage = await oneDriveDeltaPage({ data: { cursor } });
     for (const id of page.removed) { items.delete(id); folders.delete(id); }
     for (const f of page.folders) { folders.set(f.id, f); items.delete(f.id); }
     for (const it of page.items) items.set(it.id, it);
+    for (const v of page.vaults ?? []) vaults.add(v);
     onFound([...items.values()].filter((item) => item.kind !== "audio").length);
     cursor = page.next;
   } while (cursor);
-  return buildOneDriveTree([...folders.values()], [...items.values()]);
+  return buildOneDriveTree([...folders.values()], [...items.values()], vaults);
 }
 
 /** Combines the user's cancel signal with a per-request timeout, so cancelling stops work at once. */

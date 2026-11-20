@@ -23,7 +23,7 @@ import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
 import { removeFromTree, addFolderToTree, removeFolderFromTree, placeItemsInTree, moveFolderInTree } from "@/lib/dedupe/onedrive-tree";
-import { createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems, renameOneDriveItems, restoreOneDriveItems } from "@/lib/onedrive.functions";
+import { createPrivateFolder, listPrivateFolders, unlockPrivateFolder, createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems, renameOneDriveItems, restoreOneDriveItems } from "@/lib/onedrive.functions";
 import { updateItemsInTree } from "@/lib/dedupe/onedrive-tree";
 import type { SmartToolActions } from "@/components/app/SmartTools";
 import { placedItems } from "@/lib/smart-tools";
@@ -281,6 +281,13 @@ function Index() {
   }, [source]);
 
   // Applies a change to the open OneDrive tree everywhere it is kept (screen, session, saved copy).
+  const [privateIds, setPrivateIds] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    if (source !== "onedrive" || !root) return;
+    let live = true;
+    listPrivateFolders().then((r) => { if (live) setPrivateIds(new Set(r.ids)); }).catch(() => {});
+    return () => { live = false; };
+  }, [source, !!root]);
   const updateOdTree = async (change: (t: OdFolder) => OdFolder) => {
     const current = (libraries.get("onedrive") ?? root) as OdFolder | null;
     if (!current) return;
@@ -294,7 +301,15 @@ function Index() {
     refresh: async () => {
       const fresh = await loadOneDriveTree(() => {});
       await updateOdTree(() => fresh);
+      void listPrivateFolders().then((r) => setPrivateIds(new Set(r.ids))).catch(() => {});
     },
+    isPrivate: (f) => !!(f as OdFolder).private || privateIds.has((f as OdFolder).id),
+    createPrivateFolder: async (parent, name, pin) => {
+      const f = await createPrivateFolder({ data: { parentId: (parent as OdFolder).id, name, pin } });
+      setPrivateIds((s) => new Set([...s, f.id]));
+      await updateOdTree((t) => addFolderToTree(t, (parent as OdFolder).id, { ...f, private: true }));
+    },
+    unlock: async (folder, pin) => (await unlockPrivateFolder({ data: { folderId: (folder as OdFolder).id, pin } })).ok,
     trashName: "the OneDrive Recycle Bin",
     createFolder: async (parent, name) => {
       const f = await createOneDriveFolder({ data: { parentId: (parent as OdFolder).id, name } });

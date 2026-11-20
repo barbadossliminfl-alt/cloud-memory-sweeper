@@ -45,3 +45,4 @@ use the editor.
 - Library month grouping uses capture metadata, then original filesystem creation metadata; missing original dates stay Undated rather than being assigned upload or modification dates.
 - OneDrive file operations (create folder, move, copy, trash) run as server functions and then patch the cached tree in place; avoids re-reading the whole drive after each change.
 - Smart Tools (bursts, clutter, space hogs, name repair, devices) are pure analyses of the cached OneDrive tree in src/lib/smart-tools.ts; no extra scanning. The trash vault is a per-PC record (localStorage) of files the app trashed, restored via Graph restore, because Graph can't list a personal OneDrive recycle bin.
+- OneDrive private folders hold a .cb-vault.json with a salted PBKDF2 PIN hash; PIN checks run server-side and unlock lasts only for the current screen session, because Graph cannot reach the native Personal Vault.
