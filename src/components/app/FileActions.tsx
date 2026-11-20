@@ -67,13 +67,13 @@ export function FileToolbar({ actions, selecting, setSelecting, selected, clearS
       {selecting && <Button size="sm" variant="ghost" onClick={selectAll}>Select all</Button>}
       <Button size="sm" variant="outline" disabled={!n || busy} onClick={() => { actions.onCut(selected); clearSelection(); setSelecting(false); }}><Scissors className="size-4" />Cut</Button>
       <Button size="sm" variant="outline" disabled={!n || busy} onClick={() => { actions.onCopy(selected); clearSelection(); setSelecting(false); }}><Copy className="size-4" />Copy</Button>
-      <Button size="sm" variant="outline" disabled={!n || busy} className="text-destructive" onClick={() => setConfirm(true)}><Trash2 className="size-4" />Delete</Button>
-      <span className="mx-1 h-6 w-px bg-border" />
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => setNewOpen(true)}><FolderPlus className="size-4" />New folder</Button>
       <Button size="sm" variant={actions.clipboard ? "default" : "outline"} disabled={busy || !actions.clipboard} title={actions.clipboard ? undefined : "Cut or copy files first"} onClick={() => run(actions.onPaste)}>
         <ClipboardPaste className="size-4" />{actions.clipboard ? `Paste ${actions.clipboard.count} here` : "Paste"}
       </Button>
       {actions.clipboard && <Button size="icon" variant="ghost" className="size-8" aria-label="Clear clipboard" onClick={actions.onClearClipboard}><X className="size-4" /></Button>}
+      <Button size="sm" variant="outline" disabled={!n || busy} className="text-destructive" onClick={() => setConfirm(true)}><Trash2 className="size-4" />Delete</Button>
+      <span className="mx-1 h-6 w-px bg-border" />
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => setNewOpen(true)}><FolderPlus className="size-4" />New folder</Button>
       <NewFolderDialog open={newOpen} onOpenChange={setNewOpen} onCreate={actions.onNewFolder} />
       <ConfirmTrash open={confirm} onOpenChange={setConfirm} what={`${n} file${n === 1 ? "" : "s"}`} trashName={actions.trashName}
         onConfirm={() => run(async () => { await actions.onDelete(selected); clearSelection(); setSelecting(false); })} />
