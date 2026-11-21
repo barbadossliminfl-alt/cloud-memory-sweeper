@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { freshUrl } from "@/lib/fresh-token";
 import { Viewer } from "./MediaBrowser";
 import { MediaThumbnail } from "./MediaThumbnail";
-import { SearchBar } from "./SearchBar";
+import { SearchBar, useSearchQuery } from "./SearchBar";
 import { searchMedia } from "@/lib/media-search";
 import { groupDate, yearPages, initialMarked, selectedForYear, filterByKind, type ReviewKind } from "@/lib/dedupe/review";
 
@@ -34,7 +34,8 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [completed, setCompleted] = useState<Set<string>>(new Set());
   // A duplicate set stays visible when any of its files matches the search, so sets are never split.
-  const shown = useMemo(() => filterByKind(groups, kind).filter((g) => !query.trim() || searchMedia(g.items, query).length > 0), [groups, kind, query]);
+  const deferredQuery = useSearchQuery(query);
+  const shown = useMemo(() => filterByKind(groups, kind).filter((g) => !deferredQuery.trim() || searchMedia(g.items, deferredQuery).length > 0), [groups, kind, deferredQuery]);
   const pages = useMemo(() => yearPages(shown), [shown]);
   // Counts for the photo / video buttons, so the user can see what each one holds.
   const counts = useMemo(() => ({ image: filterByKind(groups, "image").length, video: filterByKind(groups, "video").length }), [groups]);

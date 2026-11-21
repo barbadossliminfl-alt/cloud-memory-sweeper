@@ -38,25 +38,40 @@ export function placeFor(lat?: number, lon?: number, names = placeNames(), cellD
   return names[placeLookupKey(p)] ?? "";
 }
 
-export function searchText(m: SearchableMedia, names?: Record<string, string>): string {
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+// Per-item text is built once and reused across keystrokes; the place name is appended separately because it can change.
+const baseCache = new WeakMap<object, string>();
+function baseText(m: SearchableMedia): string {
+  let hit = baseCache.get(m);
+  if (hit !== undefined) return hit;
   const ext = m.name.includes(".") ? m.name.split(".").pop() ?? "" : "";
   const t = m.capturedAt ?? m.createdAt ?? m.modified;
   const d = t ? new Date(t) : null;
-  const date = d ? `${d.getFullYear()} ${d.toLocaleString("en", { month: "long" })}` : "";
-  return [m.name, ext, KIND_WORDS[m.kind ?? ""] ?? "", m.path, m.folderPath, m.camera, placeFor(m.lat, m.lon, names), date]
-    .filter(Boolean).join(" ").toLowerCase();
+  const date = d ? `${d.getFullYear()} ${MONTHS[d.getMonth()]}` : "";
+  hit = [m.name, ext, KIND_WORDS[m.kind ?? ""] ?? "", m.path, m.folderPath, m.camera, date].filter(Boolean).join(" ").toLowerCase();
+  baseCache.set(m, hit);
+  return hit;
+}
+
+export function searchText(m: SearchableMedia, names?: Record<string, string>): string {
+  const place = placeFor(m.lat, m.lon, names);
+  return place ? `${baseText(m)} ${place.toLowerCase()}` : baseText(m);
 }
 
 /** Every word in the query must appear somewhere: name, type, extension, folder, camera, place or year/month. */
-export function matchesSearch(m: SearchableMedia, query: string, names?: Record<string, string>): boolean {
-  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+function queryWords(query: string) { return query.toLowerCase().trim().split(/\s+/).filter(Boolean).map((w) => w.replace(/^\./, "")); }
+function matchWords(m: SearchableMedia, words: string[], names?: Record<string, string>): boolean {
   if (!words.length) return true;
   const hay = searchText(m, names);
-  return words.every((w) => hay.includes(w.replace(/^\./, "")));
+  return words.every((w) => hay.includes(w));
+}
+export function matchesSearch(m: SearchableMedia, query: string, names?: Record<string, string>): boolean {
+  return matchWords(m, queryWords(query), names);
 }
 
 export function searchMedia<T extends SearchableMedia>(items: T[], query: string): T[] {
   if (!query.trim()) return items;
   const names = placeNames();
-  return items.filter((i) => matchesSearch(i, query, names));
+  const words = queryWords(query);
+  return items.filter((i) => matchWords(i, words, names));
 }

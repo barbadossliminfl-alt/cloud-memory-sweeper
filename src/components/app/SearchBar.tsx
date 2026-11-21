@@ -1,5 +1,9 @@
 import { Search, X } from "lucide-react";
+import { useDeferredValue } from "react";
 import { Input } from "@/components/ui/input";
+
+/** Keeps typing instant: filtering large libraries uses the deferred query in the background. */
+export function useSearchQuery(query: string) { return useDeferredValue(query); }
 
 export function SearchBar({ value, onChange, placeholder = "Search by name, place, type (jpg, video), folder, camera or year…", className = "" }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
   return (

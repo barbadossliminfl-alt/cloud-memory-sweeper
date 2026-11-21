@@ -9,7 +9,7 @@ import { FileToolbar, type FolderFileActions } from "./FileActions";
 import { Check } from "lucide-react";
 import { filterLibrary, monthSections, type LibraryKind } from "@/lib/media-library";
 import { MediaThumbnail } from "./MediaThumbnail";
-import { SearchBar } from "./SearchBar";
+import { SearchBar, useSearchQuery } from "./SearchBar";
 import { searchMedia } from "@/lib/media-search";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { ScanFace, Scissors, Copy, ClipboardPaste, Trash2, Info } from "lucide-react";
@@ -36,7 +36,10 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   const targets = (it: BrowseItem) => picked.has(it.id) && picked.size > 1 ? [...picked] : [it.id];
   const done = () => { setPicked(new Set()); setSelecting(false); };
   useEffect(() => { let live = true; setItems(null); setFailed(false); load().then((r) => live && setItems(r)).catch(() => { if (live) { setItems([]); setFailed(true); } }); return () => { live = false; }; }, [load]);
-  const filtered = useMemo(() => searchMedia(filterLibrary(items ?? [], kind), query), [items, kind, query]);
+  // Sort once per library/filter change; searching only filters the already-sorted list.
+  const sorted = useMemo(() => filterLibrary(items ?? [], kind), [items, kind]);
+  const deferredQuery = useSearchQuery(query);
+  const filtered = useMemo(() => searchMedia(sorted, deferredQuery), [sorted, deferredQuery]);
   // Library mode: each month is its own page, chosen with year/month dropdowns.
   const months = useMemo(() => library ? monthSections(filtered) : [], [filtered, library]);
   const [pageKey, setPageKey] = useState<string | null>(null);

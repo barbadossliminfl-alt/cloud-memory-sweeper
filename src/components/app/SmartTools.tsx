@@ -13,7 +13,7 @@ import type { OdFolder } from "@/lib/onedrive.functions";
 import { placedItems, findBursts, findClutter, spaceHogs, renamePlan, cameraBreakdown, daysLeft, locationGroups, type PlacedItem } from "@/lib/smart-tools";
 import { readVault, forgetTrashed, type VaultEntry } from "@/lib/trash-vault";
 import { cn } from "@/lib/utils";
-import { SearchBar } from "./SearchBar";
+import { SearchBar, useSearchQuery } from "./SearchBar";
 import { searchMedia } from "@/lib/media-search";
 import { placeLookupKey, verifiedPlaceName } from "@/lib/place-names";
 import { Link } from "@tanstack/react-router";
@@ -327,7 +327,10 @@ const Stat = ({ label, value }: { label: string; value: string }) => <div classN
 export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions: SmartToolActions; onBack: () => void }) {
   const all = useMemo(() => placedItems(root), [root]);
   const [query, setQuery] = useState("");
-  const items = useMemo(() => searchMedia(all, query), [all, query]);
+  const deferredQuery = useSearchQuery(query);
+  const items = useMemo(() => searchMedia(all, deferredQuery), [all, deferredQuery]);
+  // Only the open tab runs its analysis; hidden tabs stay unmounted.
+  const [tab, setTab] = useState("bursts");
   const [viewing, setViewing] = useState<PlacedItem | null>(null);
   const tabs = [
     { v: "bursts", t: "Burst Cleaner", i: Images },
@@ -346,18 +349,18 @@ export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions:
       <h2 className="text-3xl font-bold">Smart Tools</h2>
       <p className="mt-1 text-muted-foreground">{query.trim() ? `${items.length.toLocaleString()} of ${all.length.toLocaleString()} photos & videos match` : `${all.length.toLocaleString()} photos & videos ready — no scanning needed.`}</p>
       <SearchBar value={query} onChange={setQuery} className="mt-4" />
-      <Tabs defaultValue="bursts" className="mt-6">
+      <Tabs value={tab} onValueChange={setTab} className="mt-6">
         <TabsList className="h-auto flex-wrap justify-start">
           {tabs.map(({ v, t, i: Icon }) => <TabsTrigger key={v} value={v} className="gap-1.5"><Icon className="size-4" />{t}</TabsTrigger>)}
         </TabsList>
-        <TabsContent value="bursts" className="mt-4"><Bursts items={items} actions={actions} /></TabsContent>
-        <TabsContent value="clutter" className="mt-4"><Clutter items={items} actions={actions} /></TabsContent>
-        <TabsContent value="hogs" className="mt-4"><Hogs items={items} actions={actions} /></TabsContent>
-        <TabsContent value="repair" className="mt-4"><Repair items={items} actions={actions} /></TabsContent>
-        <TabsContent value="devices" className="mt-4"><Devices items={items} actions={actions} /></TabsContent>
+        <TabsContent value="bursts" className="mt-4">{tab === "bursts" && <Bursts items={items} actions={actions} />}</TabsContent>
+        <TabsContent value="clutter" className="mt-4">{tab === "clutter" && <Clutter items={items} actions={actions} />}</TabsContent>
+        <TabsContent value="hogs" className="mt-4">{tab === "hogs" && <Hogs items={items} actions={actions} />}</TabsContent>
+        <TabsContent value="repair" className="mt-4">{tab === "repair" && <Repair items={items} actions={actions} />}</TabsContent>
+        <TabsContent value="devices" className="mt-4">{tab === "devices" && <Devices items={items} actions={actions} />}</TabsContent>
         <TabsContent value="locations" className="mt-4">
           <Button asChild variant="outline" className="mb-4"><Link to="/location-check"><MapPin className="size-4" />Check photo GPS with AI</Link></Button>
-          <Locations items={items} actions={actions} />
+          {tab === "locations" && <Locations items={items} actions={actions} />}
         </TabsContent>
         <TabsContent value="vault" className="mt-4"><Vault actions={actions} /></TabsContent>
       </Tabs>

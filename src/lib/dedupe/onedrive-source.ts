@@ -17,14 +17,37 @@ export async function scanOneDrive(
   const all = folders.flatMap((f) => f.items.filter((it) => it.kind !== "audio").map((it) => ({ it, path: `${f.path}/${it.name}` })));
   // Exact copies are grouped from OneDrive's own checksums; only likely edits/crops need a thumbnail.
   const wanted = visualCandidates(all.map(({ it }) => ({ name: it.name, kind: it.kind === "video" ? "video" as const : "image" as const, capturedAt: it.capturedAt, digest: it.hash })));
-  const jobs = all.map((job, idx) => ({ ...job, visual: wanted.has(idx) }));
   const out: MediaItem[] = [];
+  const toItem = (it: OdFolder["items"][number], path: string, phash: string[], cropHashes: string[], tw: number, th: number): MediaItem => {
+    const thumb = `/api/onedrive/thumb/${encodeURIComponent(it.id)}?t=${encodeURIComponent(token)}`;
+    return {
+      id: it.id, name: it.name, path, kind: it.kind === "video" ? "video" : "image", size: it.size, modified: it.modified,
+      width: it.width || tw, height: it.height || th, duration: it.duration,
+      phash, cropHashes, digest: it.hash, capturedAt: it.capturedAt, camera: it.camera,
+      previewUrl: it.kind === "video" ? `/api/onedrive/content/${encodeURIComponent(it.id)}?t=${encodeURIComponent(token)}` : `${thumb}&size=big`,
+      posterUrl: it.kind === "video" ? thumb : undefined,
+      remove: async () => {
+        const r = await trashOneDriveItems({ data: { ids: [it.id] } });
+        if (r.failed.length) throw new Error("Delete failed");
+      },
+    };
+  };
+  // Files that need no preview are added at once; only likely edits/crops go through the network queue.
+  all.forEach(({ it, path }, idx) => { if (!wanted.has(idx)) out.push(toItem(it, path, [], [], 0, 0)); });
+  const jobs = all.filter((_, idx) => wanted.has(idx)).map((job) => ({ ...job, visual: true }));
+  let lastReport = 0;
+  const report = (name: string, force = false) => {
+    const now = Date.now();
+    if (!force && now - lastReport < 100) return;
+    lastReport = now;
+    onProgress(done, jobs.length, name);
+  };
   let i = 0, done = 0;
   let resumeAt = 0;
   const waitForOneDrive = async () => {
     while (resumeAt > Date.now()) {
       if (signal?.aborted) return;
-      onProgress(done, jobs.length, "OneDrive is busy — waiting to retry previews…");
+      report("OneDrive is busy — waiting to retry previews…", true);
       await new Promise((resolve) => setTimeout(resolve, resumeAt - Date.now()));
     }
   };
@@ -34,7 +57,7 @@ export async function scanOneDrive(
         const job = jobs[i++];
         if (!job) break;
         const { it, path, visual } = job;
-        if (visual) onProgress(done, jobs.length, it.name);
+        report(it.name);
         const thumb = `/api/onedrive/thumb/${encodeURIComponent(it.id)}?t=${encodeURIComponent(token)}`;
         let phash: string[] = [], tw = 0, th = 0;
         let cropHashes: string[] = [];
@@ -50,21 +73,12 @@ export async function scanOneDrive(
             break;
           }
         } catch { /* exact-match only */ }
-        out.push({
-          id: it.id, name: it.name, path, kind: it.kind === "video" ? "video" : "image", size: it.size, modified: it.modified,
-          width: it.width || tw, height: it.height || th, duration: it.duration,
-          phash, cropHashes, digest: it.hash, capturedAt: it.capturedAt, camera: it.camera,
-          previewUrl: it.kind === "video" ? `/api/onedrive/content/${encodeURIComponent(it.id)}?t=${encodeURIComponent(token)}` : `${thumb}&size=big`,
-          posterUrl: it.kind === "video" ? thumb : undefined,
-          remove: async () => {
-            const r = await trashOneDriveItems({ data: { ids: [it.id] } });
-            if (r.failed.length) throw new Error("Delete failed");
-          },
-        });
-        onProgress(++done, jobs.length, "");
+        out.push(toItem(it, path, phash, cropHashes, tw, th));
+        done++; report("");
       }
     }),
   );
+  onProgress(done, jobs.length, "");
   return out;
 }
 
@@ -75,13 +89,15 @@ export async function loadOneDriveTree(onFound: (found: number) => void): Promis
   const items = new Map<string, OdDeltaPage["items"][number]>();
   const vaults = new Set<string>();
   let cursor: string | null = null;
+  let found = 0;
+  const countable = (it: OdDeltaPage["items"][number] | undefined) => (it && it.kind !== "audio" ? 1 : 0);
   do {
     const page: OdDeltaPage = await oneDriveDeltaPage({ data: { cursor } });
-    for (const id of page.removed) { items.delete(id); folders.delete(id); }
-    for (const f of page.folders) { folders.set(f.id, f); items.delete(f.id); }
-    for (const it of page.items) items.set(it.id, it);
+    for (const id of page.removed) { found -= countable(items.get(id)); items.delete(id); folders.delete(id); }
+    for (const f of page.folders) { folders.set(f.id, f); found -= countable(items.get(f.id)); items.delete(f.id); }
+    for (const it of page.items) { found += countable(it) - countable(items.get(it.id)); items.set(it.id, it); }
     for (const v of page.vaults ?? []) vaults.add(v);
-    onFound([...items.values()].filter((item) => item.kind !== "audio").length);
+    onFound(found);
     cursor = page.next;
   } while (cursor);
   return buildOneDriveTree([...folders.values()], [...items.values()], vaults);
