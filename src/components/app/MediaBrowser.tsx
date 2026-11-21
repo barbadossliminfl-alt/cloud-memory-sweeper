@@ -11,6 +11,9 @@ import { filterLibrary, monthSections, type LibraryKind } from "@/lib/media-libr
 import { MediaThumbnail } from "./MediaThumbnail";
 import { SearchBar } from "./SearchBar";
 import { searchMedia } from "@/lib/media-search";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { ScanFace } from "lucide-react";
+import { FaceIndexBar, FaceMatchDialog } from "./FaceMatch";
 
 export interface BrowseItem { id: string; name: string; kind: LibraryKind; thumb: string; full: string; modified?: number; capturedAt?: number; createdAt?: number; folderPath?: string; camera?: string; lat?: number; lon?: number }
 export interface Subfolder { key: string; name: string; count: number }
@@ -24,6 +27,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   const [failed, setFailed] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const [faceOf, setFaceOf] = useState<BrowseItem | null>(null);
   useEffect(() => { let live = true; setItems(null); setFailed(false); load().then((r) => live && setItems(r)).catch(() => { if (live) { setItems([]); setFailed(true); } }); return () => { live = false; }; }, [load]);
   const filtered = useMemo(() => searchMedia(filterLibrary(items ?? [], kind), query), [items, kind, query]);
   // Library mode: each month is its own page, chosen with year/month dropdowns.
@@ -63,6 +67,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
           </div>
         </div>
       )}
+      {library && items && items.some((i) => i.kind === "image") && <FaceIndexBar items={items} />}
       <SearchBar value={query} onChange={(v) => { setQuery(v); setLimit(120); setPageKey(null); }} className="mt-4" />
       <p className="mt-1 text-muted-foreground">{items ? `${filtered.length.toLocaleString()} ${kind === "image" ? "images" : kind === "video" ? "videos" : kind === "audio" ? "music files" : "media files"}` : "Loading…"}</p>
       {actions && !library && <FileToolbar actions={actions} selecting={selecting} setSelecting={setSelecting} selected={[...picked]} clearSelection={() => setPicked(new Set())} selectAll={() => setPicked(new Set(filtered.map((i) => i.id)))} />}
@@ -87,7 +92,8 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
         {library && <h3 className="mb-3 flex items-baseline gap-3"><span className="text-xl font-semibold">{section.year}</span><span className="text-sm text-muted-foreground">{section.month}</span></h3>}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
           {section.items.map((it) => (
-            <Button variant="ghost" key={it.id} onClick={() => { if (!selecting) { setOpen(it); return; } setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} title={it.name} aria-label={selecting ? `Select ${it.name}` : `Open ${it.name}`} aria-pressed={selecting ? picked.has(it.id) : undefined} className={`${selecting && picked.has(it.id) ? "ring-2 " : ""}group relative aspect-square h-auto w-full overflow-hidden rounded-xl bg-muted p-0 ring-primary transition hover:ring-2`}>
+            <ContextMenu key={it.id}><ContextMenuTrigger asChild disabled={it.kind !== "image"}>
+            <Button variant="ghost" onClick={() => { if (!selecting) { setOpen(it); return; } setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} title={it.name} aria-label={selecting ? `Select ${it.name}` : `Open ${it.name}`} aria-pressed={selecting ? picked.has(it.id) : undefined} className={`${selecting && picked.has(it.id) ? "ring-2 " : ""}group relative aspect-square h-auto w-full overflow-hidden rounded-xl bg-muted p-0 ring-primary transition hover:ring-2`}>
               {it.kind === "audio" ? <span className="flex size-full flex-col items-center justify-between p-3"><Music className="size-6 text-primary" /><span className="w-full truncate text-xs">{it.name}</span></span> : <MediaThumbnail src={it.thumb} name={it.name} video={it.kind === "video"} className="size-full object-cover transition group-hover:scale-105" />}
               {actions && !library && <span role="checkbox" aria-checked={picked.has(it.id)} aria-label={`Select ${it.name}`} onClick={(e) => { e.stopPropagation(); setSelecting(true); setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} className={`absolute left-2 top-2 z-10 grid size-6 cursor-pointer place-items-center rounded-md border-2 border-primary ${picked.has(it.id) ? "bg-primary text-primary-foreground" : "bg-background/70"}`}>{picked.has(it.id) && <Check className="size-4" />}</span>}
               {it.kind !== "image" && !selecting && (
@@ -96,10 +102,14 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
                 </span>
               )}
             </Button>
+            </ContextMenuTrigger>
+            <ContextMenuContent><ContextMenuItem onSelect={() => setFaceOf(it)}><ScanFace className="mr-2 size-4" />Find this person</ContextMenuItem></ContextMenuContent>
+            </ContextMenu>
           ))}
         </div></section>
       ))}
       {pageItems.length > limit && <Button variant="outline" className="mt-6 w-full" onClick={() => setLimit((n) => n + 120)}>Show more · {Math.min(limit, pageItems.length).toLocaleString()} of {pageItems.length.toLocaleString()}</Button>}
+      {faceOf && items && <FaceMatchDialog item={faceOf} items={items} onOpen={setOpen} onClose={() => setFaceOf(null)} />}
       {open && <Viewer item={open} onClose={() => setOpen(null)} />}
     </div>
   );
