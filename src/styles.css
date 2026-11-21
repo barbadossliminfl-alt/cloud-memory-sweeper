@@ -39,60 +39,60 @@
 
 :root {
   --radius: 0.5rem;
-  --background: oklch(0.965 0.006 250);
-  --foreground: oklch(0.2 0.015 255);
-  --card: oklch(0.995 0.002 250);
-  --card-foreground: oklch(0.2 0.015 255);
-  --popover: oklch(0.995 0.002 250);
-  --popover-foreground: oklch(0.2 0.015 255);
-  --primary: oklch(0.52 0.17 252);
+  --background: oklch(0.965 0 0);
+  --foreground: oklch(0.18 0 0);
+  --card: oklch(0.995 0 0);
+  --card-foreground: oklch(0.18 0 0);
+  --popover: oklch(0.995 0 0);
+  --popover-foreground: oklch(0.18 0 0);
+  --primary: oklch(0.22 0 0);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.93 0.008 250);
-  --secondary-foreground: oklch(0.22 0.015 255);
-  --muted: oklch(0.935 0.006 250);
-  --muted-foreground: oklch(0.48 0.015 255);
-  --accent: oklch(0.92 0.025 245);
-  --accent-foreground: oklch(0.22 0.03 255);
+  --secondary: oklch(0.93 0 0);
+  --secondary-foreground: oklch(0.2 0 0);
+  --muted: oklch(0.935 0 0);
+  --muted-foreground: oklch(0.48 0 0);
+  --accent: oklch(0.92 0 0);
+  --accent-foreground: oklch(0.2 0 0);
   --destructive: oklch(0.56 0.21 25);
   --destructive-foreground: oklch(0.99 0 0);
   --keep: oklch(0.58 0.16 150);
   --keep-foreground: oklch(0.99 0 0);
-  --border: oklch(0.2 0.02 255 / 10%);
-  --input: oklch(0.2 0.02 255 / 14%);
-  --ring: oklch(0.52 0.17 252);
-  --gradient-aurora: radial-gradient(70% 55% at 15% 0%, oklch(0.85 0.08 240 / 55%), transparent 70%),
-    radial-gradient(55% 45% at 95% 5%, oklch(0.88 0.06 210 / 45%), transparent 70%);
-  --gradient-primary: linear-gradient(135deg, oklch(0.6 0.17 245), oklch(0.5 0.18 262));
-  --shadow-glow: 0 16px 40px -18px oklch(0.52 0.17 252 / 45%);
-  --shadow-card: 0 1px 0 oklch(1 0 0 / 80%) inset, 0 8px 24px -14px oklch(0.25 0.03 255 / 25%);
+  --border: oklch(0.2 0 0 / 10%);
+  --input: oklch(0.2 0 0 / 14%);
+  --ring: oklch(0.35 0 0);
+  --gradient-aurora: radial-gradient(70% 55% at 15% 0%, oklch(0.85 0 0 / 55%), transparent 70%),
+    radial-gradient(55% 45% at 95% 5%, oklch(0.88 0 0 / 45%), transparent 70%);
+  --gradient-primary: linear-gradient(135deg, oklch(0.35 0 0), oklch(0.15 0 0));
+  --shadow-glow: 0 16px 40px -18px oklch(0.2 0 0 / 45%);
+  --shadow-card: 0 1px 0 oklch(1 0 0 / 80%) inset, 0 8px 24px -14px oklch(0.25 0 0 / 25%);
 }
 
 .dark {
-  --background: oklch(0.17 0.012 255);
-  --foreground: oklch(0.96 0.004 250);
-  --card: oklch(0.225 0.012 255);
-  --card-foreground: oklch(0.96 0.004 250);
-  --popover: oklch(0.24 0.012 255);
-  --popover-foreground: oklch(0.96 0.004 250);
-  --primary: oklch(0.8 0.12 232);
-  --primary-foreground: oklch(0.18 0.03 250);
-  --secondary: oklch(0.28 0.012 255);
-  --secondary-foreground: oklch(0.96 0.004 250);
-  --muted: oklch(0.27 0.01 255);
-  --muted-foreground: oklch(0.7 0.012 255);
-  --accent: oklch(0.31 0.02 245);
-  --accent-foreground: oklch(0.96 0.004 250);
+  --background: oklch(0.15 0 0);
+  --foreground: oklch(0.96 0 0);
+  --card: oklch(0.22 0 0);
+  --card-foreground: oklch(0.96 0 0);
+  --popover: oklch(0.24 0 0);
+  --popover-foreground: oklch(0.96 0 0);
+  --primary: oklch(0.92 0 0);
+  --primary-foreground: oklch(0.16 0 0);
+  --secondary: oklch(0.28 0 0);
+  --secondary-foreground: oklch(0.96 0 0);
+  --muted: oklch(0.27 0 0);
+  --muted-foreground: oklch(0.7 0 0);
+  --accent: oklch(0.31 0 0);
+  --accent-foreground: oklch(0.96 0 0);
   --destructive: oklch(0.66 0.21 22);
   --destructive-foreground: oklch(0.99 0 0);
   --keep: oklch(0.76 0.17 152);
   --keep-foreground: oklch(0.17 0.03 152);
   --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 13%);
-  --ring: oklch(0.8 0.12 232);
-  --gradient-aurora: radial-gradient(65% 50% at 15% 0%, oklch(0.45 0.12 245 / 40%), transparent 70%),
-    radial-gradient(50% 40% at 95% 5%, oklch(0.5 0.1 215 / 25%), transparent 70%);
-  --gradient-primary: linear-gradient(135deg, oklch(0.82 0.11 228), oklch(0.68 0.15 250));
-  --shadow-glow: 0 18px 48px -20px oklch(0.8 0.12 232 / 50%);
+  --ring: oklch(0.85 0 0);
+  --gradient-aurora: radial-gradient(65% 50% at 15% 0%, oklch(0.4 0 0 / 40%), transparent 70%),
+    radial-gradient(50% 40% at 95% 5%, oklch(0.45 0 0 / 25%), transparent 70%);
+  --gradient-primary: linear-gradient(135deg, oklch(0.95 0 0), oklch(0.7 0 0));
+  --shadow-glow: 0 18px 48px -20px oklch(0.9 0 0 / 30%);
   --shadow-card: 0 1px 0 oklch(1 0 0 / 5%) inset, 0 16px 36px -22px oklch(0 0 0 / 70%);
 }
 
