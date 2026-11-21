@@ -205,7 +205,7 @@ function DeviceFiles({ group, items, actions, onBack, backLabel = "All devices" 
 }
 
 
-const PLACE_KEY = "cb-place-names";
+const PLACE_KEY = "cb-place-names-v2";
 const placeCache = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(PLACE_KEY) ?? "{}"); } catch { return {}; } };
 const coordLabel = (lat: number, lon: number) => `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? "E" : "W"}`;
 
@@ -223,8 +223,10 @@ function usePlaceNames(points: { key: string; lat: number; lon: number }[]) {
           const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=en&lat=${p.lat}&lon=${p.lon}`);
           if (r.ok) {
             const a = ((await r.json()) as { address?: Record<string, string> }).address ?? {};
-            const city = a["city"] ?? a["town"] ?? a["village"] ?? a["county"] ?? a["state"];
-            const name = [city, a["country"]].filter(Boolean).join(", ");
+            // City, state and country only — never counties or other obscure regions.
+            const city = a["city"] ?? a["town"] ?? a["village"];
+            const state = a["state"] && a["state"] !== city ? a["state"] : undefined;
+            const name = [city ?? state, city ? state : undefined, a["country"]].filter(Boolean).join(", ");
             if (name) { const c = { ...placeCache(), [p.key]: name }; localStorage.setItem(PLACE_KEY, JSON.stringify(c)); if (!stop) setNames(c); }
           }
         } catch { /* offline: keep coordinates */ }
