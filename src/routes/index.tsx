@@ -505,7 +505,7 @@ function Index() {
 
       {needAllow && step === "connect" && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 p-6 backdrop-blur-sm">
-          <div className="w-full max-w-sm animate-rise rounded-2xl border bg-card p-6 text-center shadow-xl">
+          <div className="glass w-full max-w-sm animate-rise rounded-2xl p-6 text-center shadow-xl">
             <h3 className="text-xl font-semibold">One more step</h3>
             <p className="mt-2 text-sm text-muted-foreground">Confirm your Microsoft account so Cloud Breeze can look at your OneDrive photos and videos.</p>
             <div className="mt-6 flex justify-center gap-3">

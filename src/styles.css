@@ -112,10 +112,17 @@
 }
 
 @utility glass {
-  background: color-mix(in oklab, var(--card) 72%, transparent);
-  backdrop-filter: blur(24px) saturate(140%);
+  background:
+    linear-gradient(160deg, oklch(1 0 0 / 9%), transparent 45%),
+    color-mix(in oklab, var(--card) 58%, transparent);
+  backdrop-filter: blur(28px) saturate(160%);
   box-shadow: var(--shadow-card);
   border: 1px solid var(--border);
+}
+.dark .glass {
+  background:
+    linear-gradient(160deg, oklch(1 0 0 / 5%), transparent 45%),
+    color-mix(in oklab, var(--card) 62%, transparent);
 }
 @utility bg-gradient-primary { background-image: var(--gradient-primary); }
 @utility shadow-glow { box-shadow: var(--shadow-glow); }
