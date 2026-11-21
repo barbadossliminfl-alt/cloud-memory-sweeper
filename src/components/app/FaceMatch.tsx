@@ -29,7 +29,7 @@ export function FaceIndexBar({ items }: { items: BrowseItem[] }) {
       <span className="min-w-0 flex-1">
         {active ? <>Indexing faces on this PC · {state.done.toLocaleString()} of {state.total.toLocaleString()} photos · {state.faces.toLocaleString()} faces</>
           : state.done ? <>Face index: {state.done.toLocaleString()} photos, {state.faces.toLocaleString()} faces. Right-click a photo → Find this person.</>
-          : <>Index faces so “Find this person” searches your whole library instantly. Runs on this PC; photos never leave it.</>}
+          : <>This feature searches your whole library instantly. Runs locally on this PC, keeping your files private</>}
         {active && <Progress value={pct} className="mt-2 h-1.5" />}
         {state.error && <span role="alert" className="mt-1 block text-destructive">{state.error}</span>}
       </span>
