@@ -16,6 +16,7 @@ import { FolderPicker } from "@/components/app/FolderPicker";
 import { ScanScreen } from "@/components/app/ScanScreen";
 import { ReviewScreen } from "@/components/app/ReviewScreen";
 import { fmtBytes } from "@/components/app/format";
+import { ThemeMenuItems } from "@/components/app/ThemeToggle";
 import { groupDuplicates } from "@/lib/dedupe/engine";
 import { buildDemoLibrary, pickFolder, scanFolders, supportsFolderAccess, type FolderNode } from "@/lib/dedupe/sources";
 import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
@@ -489,6 +490,7 @@ function Index() {
             <DropdownMenuItem onClick={() => window.open("https://account.microsoft.com", "_blank", "noopener,noreferrer")}>
               <ExternalLink className="size-4" /> View your Microsoft account
             </DropdownMenuItem>
+            <ThemeMenuItems />
             {(connected.includes("onedrive") || od?.signedIn) && (
               <>
                 <DropdownMenuSeparator />

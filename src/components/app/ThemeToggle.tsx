@@ -1,14 +1,22 @@
 import { useEffect, useState } from "react";
-import { Moon, Sun } from "lucide-react";
+import { Check, Moon, Sun } from "lucide-react";
 
-/** Light/dark switch; choice saved on this PC (dark is the default). */
-export function ThemeToggle() {
+import {
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+
+/** Light/dark switch; the choice is saved on this PC (dark is the default). */
+export function useTheme() {
   const [dark, setDark] = useState(true);
+
   useEffect(() => {
     setDark(document.documentElement.classList.contains("dark"));
   }, []);
-  const toggle = () => {
-    const next = !dark;
+
+  const choose = (next: boolean) => {
     setDark(next);
     document.documentElement.classList.toggle("dark", next);
     try {
@@ -17,15 +25,27 @@ export function ThemeToggle() {
       /* storage unavailable */
     }
   };
+
+  return { dark, choose };
+}
+
+/** Appearance options shown inside the Settings menu. */
+export function ThemeMenuItems() {
+  const { dark, choose } = useTheme();
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      title={dark ? "Light mode" : "Dark mode"}
-      className="glass fixed bottom-4 right-4 z-40 grid h-11 w-11 place-items-center rounded-full text-foreground transition hover:scale-105 hover:text-primary"
-    >
-      {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-    </button>
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Appearance
+      </DropdownMenuLabel>
+      <DropdownMenuItem onClick={() => choose(true)} className={cn(!dark && "text-muted-foreground")}>
+        <Moon className="size-4" /> Dark mode
+        {dark && <Check className="ml-auto size-4 text-primary" />}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => choose(false)} className={cn(dark && "text-muted-foreground")}>
+        <Sun className="size-4" /> Light mode
+        {!dark && <Check className="ml-auto size-4 text-primary" />}
+      </DropdownMenuItem>
+    </>
   );
 }
