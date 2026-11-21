@@ -1,4 +1,5 @@
 # Twinly roadmap
+- [x] Add opt-in AI photo GPS checks in Smart Tools → Locations; authenticated AI Gateway analysis, browser-resized uploads, GPS direction warnings and evidence-gated results. Real signed-in ThrowItUp.JPG returned inconclusive; desktop/mobile checked, 89 tests passed, automatic build OK.
 - [x] Validate location grouping and lookup results: reject invalid GPS and distant map responses, use stable signed-coordinate cache keys, discard old unverified labels; 83 tests passed and automatic build OK.
 - [x] Trace ThrowItUp.JPG: both original copies omit GPSLatitudeRef/GPSLongitudeRef; direct OneDrive item records return longitude +80.131833 (East) instead of Miami's -80.131833 (West). The India group follows incorrect provider GPS, not AI. No photo metadata changed; temporary authenticated diagnostics removed.
 - [x] Handle OneDrive video-processing errors with smaller-poster recovery and unavailable-preview tiles; respect full provider cooldowns during scans. Two live affected files verified as Microsoft processing failures; complete live-library check did not finish during verification.

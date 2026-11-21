@@ -14,6 +14,7 @@ import { placedItems, findBursts, findClutter, spaceHogs, renamePlan, cameraBrea
 import { readVault, forgetTrashed, type VaultEntry } from "@/lib/trash-vault";
 import { cn } from "@/lib/utils";
 import { placeLookupKey, verifiedPlaceName } from "@/lib/place-names";
+import { Link } from "@tanstack/react-router";
 
 export interface SmartToolActions {
   trashName: string;
@@ -349,7 +350,10 @@ export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions:
         <TabsContent value="hogs" className="mt-4"><Hogs items={items} actions={actions} /></TabsContent>
         <TabsContent value="repair" className="mt-4"><Repair items={items} actions={actions} /></TabsContent>
         <TabsContent value="devices" className="mt-4"><Devices items={items} actions={actions} /></TabsContent>
-        <TabsContent value="locations" className="mt-4"><Locations items={items} actions={actions} /></TabsContent>
+        <TabsContent value="locations" className="mt-4">
+          <Button asChild variant="outline" className="mb-4"><Link to="/location-check"><MapPin className="size-4" />Check photo GPS with AI</Link></Button>
+          <Locations items={items} actions={actions} />
+        </TabsContent>
         <TabsContent value="vault" className="mt-4"><Vault actions={actions} /></TabsContent>
       </Tabs>
     </div>
