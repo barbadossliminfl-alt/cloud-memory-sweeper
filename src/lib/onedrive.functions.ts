@@ -11,6 +11,9 @@ export interface OdItem {
   capturedAt?: number;
   createdAt?: number;
   camera?: string;
+  /** GPS position where the photo/video was taken. */
+  lat?: number;
+  lon?: number;
   kind: "image" | "video" | "audio";
   width: number;
   height: number;
@@ -33,7 +36,7 @@ export interface OdFolder {
 
 const IMG = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif|tiff?|dng|raw|cr2|nef|arw)$/i;
 const VID = /\.(mp4|mov|m4v|avi|mkv|webm|wmv|3gp)$/i;
-const SELECT = "id,name,size,lastModifiedDateTime,fileSystemInfo,folder,file,image,photo,video,@microsoft.graph.downloadUrl";
+const SELECT = "id,name,size,lastModifiedDateTime,fileSystemInfo,folder,file,image,photo,video,location,@microsoft.graph.downloadUrl";
 
 interface GraphItem {
   id: string; name: string; size: number; lastModifiedDateTime: string;
@@ -43,6 +46,7 @@ interface GraphItem {
   photo?: { takenDateTime?: string; cameraMake?: string; cameraModel?: string };
   fileSystemInfo?: { createdDateTime?: string };
   video?: { width?: number; height?: number; duration?: number };
+  location?: { latitude?: number; longitude?: number };
   "@microsoft.graph.downloadUrl"?: string;
 }
 
@@ -60,6 +64,7 @@ function toItem(g: GraphItem): OdItem | null {
     ...(g.photo?.takenDateTime && Number.isFinite(Date.parse(g.photo.takenDateTime)) ? { capturedAt: Date.parse(g.photo.takenDateTime) } : {}),
     ...(g.fileSystemInfo?.createdDateTime && Number.isFinite(Date.parse(g.fileSystemInfo.createdDateTime)) ? { createdAt: Date.parse(g.fileSystemInfo.createdDateTime) } : {}),
     ...(g.photo?.cameraModel ? { camera: `${g.photo.cameraMake ?? ""} ${g.photo.cameraModel}`.trim() } : {}),
+    ...(typeof g.location?.latitude === "number" && typeof g.location?.longitude === "number" && !(g.location.latitude === 0 && g.location.longitude === 0) ? { lat: g.location.latitude, lon: g.location.longitude } : {}),
     width: (isVid ? g.video?.width : g.image?.width) ?? 0,
     height: (isVid ? g.video?.height : g.image?.height) ?? 0,
     ...(isVid && g.video?.duration ? { duration: g.video.duration / 1000 } : {}),

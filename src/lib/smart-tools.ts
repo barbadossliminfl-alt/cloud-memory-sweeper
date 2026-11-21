@@ -119,3 +119,19 @@ export function cameraBreakdown<T extends OdItem>(items: T[]) {
 export function daysLeft(deletedAt: number, now = Date.now()) {
   return Math.max(0, 30 - Math.floor((now - deletedAt) / 86_400_000));
 }
+
+/** Groups media by place: GPS positions snapped to a ~25 km grid; files without GPS go to `noLocation`. */
+export function locationGroups<T extends OdItem>(items: T[], cellDeg = 0.25) {
+  const map = new Map<string, { key: string; lat: number; lon: number; items: T[]; bytes: number; first: number; last: number }>();
+  const noLocation: T[] = [];
+  for (const i of items) {
+    if (i.lat === undefined || i.lon === undefined) { noLocation.push(i); continue; }
+    const key = `${Math.floor(i.lat / cellDeg)}:${Math.floor(i.lon / cellDeg)}`;
+    const t = i.capturedAt ?? i.createdAt ?? i.modified;
+    const g = map.get(key) ?? { key, lat: 0, lon: 0, items: [], bytes: 0, first: t, last: t };
+    g.items.push(i); g.bytes += i.size; g.first = Math.min(g.first, t); g.last = Math.max(g.last, t);
+    g.lat += (i.lat - g.lat) / g.items.length; g.lon += (i.lon - g.lon) / g.items.length;
+    map.set(key, g);
+  }
+  return { places: [...map.values()].sort((a, b) => b.items.length - a.items.length), noLocation };
+}

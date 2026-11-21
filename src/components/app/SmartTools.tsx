@@ -1,6 +1,6 @@
 import { freshUrl } from "@/lib/fresh-token";
-import { useMemo, useState } from "react";
-import { Play, Maximize2, ArrowLeft, Camera, Check, FileClock, HardDrive, Images, RotateCcw, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Play, Maximize2, ArrowLeft, Camera, Check, FileClock, HardDrive, Images, RotateCcw, MapPin, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -10,7 +10,7 @@ import { MediaThumbnail } from "./MediaThumbnail";
 import { createContext, useContext } from "react";
 import { fmtBytes } from "./format";
 import type { OdFolder } from "@/lib/onedrive.functions";
-import { placedItems, findBursts, findClutter, spaceHogs, renamePlan, cameraBreakdown, daysLeft, type PlacedItem } from "@/lib/smart-tools";
+import { placedItems, findBursts, findClutter, spaceHogs, renamePlan, cameraBreakdown, daysLeft, locationGroups, type PlacedItem } from "@/lib/smart-tools";
 import { readVault, forgetTrashed, type VaultEntry } from "@/lib/trash-vault";
 import { cn } from "@/lib/utils";
 
@@ -189,18 +189,85 @@ function Devices({ items, actions }: { items: PlacedItem[]; actions: SmartToolAc
   </div>;
 }
 
-function DeviceFiles({ group, items, actions, onBack }: { group: { device: string; items: PlacedItem[] }; items: PlacedItem[]; actions: SmartToolActions; onBack: () => void }) {
+function DeviceFiles({ group, items, actions, onBack, backLabel = "All devices" }: { group: { device: string; items: PlacedItem[] }; items: PlacedItem[]; actions: SmartToolActions; onBack: () => void; backLabel?: string }) {
   const { marked, setMarked, toggle } = useMarks(() => []);
   const [limit, setLimit] = useState(PAGE);
   const sorted = useMemo(() => [...group.items].sort((a, b) => (b.capturedAt ?? b.modified) - (a.capturedAt ?? a.modified)), [group]);
   return <>
-    <button onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />All devices</button>
+    <button onClick={onBack} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />{backLabel}</button>
     <h3 className="text-lg font-semibold">{group.device} <span className="text-sm font-normal text-muted-foreground">· {group.items.length.toLocaleString()} files</span></h3>
     <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
       {sorted.slice(0, limit).map((i) => <Tile key={i.id} item={i} thumb={actions.thumb} keep={!marked.has(i.id)} onToggle={() => toggle(i.id)} />)}
     </div>
     {limit < sorted.length && <Button variant="outline" className="mt-4 w-full" onClick={() => setLimit((l) => l + PAGE)}>Show more</Button>}
     <TrashBar ids={[...marked]} items={items} actions={actions} onDone={() => setMarked(new Set())} />
+  </>;
+}
+
+
+const PLACE_KEY = "cb-place-names";
+const placeCache = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(PLACE_KEY) ?? "{}"); } catch { return {}; } };
+const coordLabel = (lat: number, lon: number) => `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? "E" : "W"}`;
+
+/** Looks up place names one at a time (OpenStreetMap allows 1 per second) and remembers them on this PC. */
+function usePlaceNames(points: { key: string; lat: number; lon: number }[]) {
+  const [names, setNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    setNames(placeCache());
+    let stop = false;
+    void (async () => {
+      for (const p of points) {
+        if (stop) return;
+        if (placeCache()[p.key]) continue;
+        try {
+          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=en&lat=${p.lat}&lon=${p.lon}`);
+          if (r.ok) {
+            const a = ((await r.json()) as { address?: Record<string, string> }).address ?? {};
+            const city = a["city"] ?? a["town"] ?? a["village"] ?? a["county"] ?? a["state"];
+            const name = [city, a["country"]].filter(Boolean).join(", ");
+            if (name) { const c = { ...placeCache(), [p.key]: name }; localStorage.setItem(PLACE_KEY, JSON.stringify(c)); if (!stop) setNames(c); }
+          }
+        } catch { /* offline: keep coordinates */ }
+        await new Promise((res) => setTimeout(res, 1100));
+      }
+    })();
+    return () => { stop = true; };
+  }, [points]);
+  return names;
+}
+
+const fmtMonth = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "short", year: "numeric" });
+
+function Locations({ items, actions }: { items: PlacedItem[]; actions: SmartToolActions }) {
+  const { places, noLocation } = useMemo(() => locationGroups(items), [items]);
+  const [sort, setSort] = useState<"count" | "recent" | "name">("count");
+  const [open, setOpen] = useState<string | null>(null);
+  const [limit, setLimit] = useState(40);
+  const names = usePlaceNames(useMemo(() => places.slice(0, limit), [places, limit]));
+  const label = (p: { key: string; lat: number; lon: number }) => names[p.key] ?? coordLabel(p.lat, p.lon);
+  const sorted = useMemo(() => [...places].sort((a, b) => sort === "recent" ? b.last - a.last : sort === "name" ? label(a).localeCompare(label(b)) : b.items.length - a.items.length), [places, sort, names]);
+  if (open === "none") return <DeviceFiles group={{ device: "No location data", items: noLocation }} items={items} actions={actions} onBack={() => setOpen(null)} backLabel="All places" />;
+  const current = places.find((p) => p.key === open);
+  if (current) return <DeviceFiles group={{ device: label(current), items: current.items }} items={items} actions={actions} onBack={() => setOpen(null)} backLabel="All places" />;
+  if (!places.length) return <Empty text="None of your photos or videos have location data yet. If you loaded OneDrive before this update, tap Sync in File Management to read locations." />;
+  return <>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-sm text-muted-foreground">{places.length.toLocaleString()} places · sort by</span>
+      {([["count", "Most files"], ["recent", "Newest"], ["name", "A–Z"]] as const).map(([v, t]) => <Button key={v} size="sm" variant={sort === v ? "default" : "outline"} onClick={() => setSort(v)}>{t}</Button>)}
+    </div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {sorted.slice(0, limit).map((p) => (
+        <button key={p.key} onClick={() => setOpen(p.key)} className="glass overflow-hidden rounded-xl text-left transition hover:ring-1 hover:ring-primary">
+          <MediaThumbnail src={actions.thumb(p.items[0]!.id)} name={p.items[0]!.name} video={p.items[0]!.kind === "video"} className="aspect-video w-full object-cover" />
+          <div className="p-3">
+            <div className="flex items-center gap-1.5 font-semibold"><MapPin className="size-4 shrink-0 text-primary" /><span className="truncate">{label(p)}</span></div>
+            <div className="mt-1 text-xs text-muted-foreground">{p.items.length.toLocaleString()} files · {fmtBytes(p.bytes)} · {fmtMonth(p.first) === fmtMonth(p.last) ? fmtMonth(p.first) : `${fmtMonth(p.first)} – ${fmtMonth(p.last)}`}</div>
+          </div>
+        </button>
+      ))}
+    </div>
+    {limit < sorted.length && <Button variant="outline" className="mt-4 w-full" onClick={() => setLimit((l) => l + 40)}>Show more places</Button>}
+    {noLocation.length > 0 && <button onClick={() => setOpen("none")} className="glass mt-4 w-full rounded-xl p-3 text-left text-sm transition hover:ring-1 hover:ring-primary"><span className="font-semibold">No location data</span> <span className="text-muted-foreground">· {noLocation.length.toLocaleString()} files</span></button>}
   </>;
 }
 
@@ -252,6 +319,7 @@ export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions:
     { v: "hogs", t: "Space Hogs", i: HardDrive },
     { v: "repair", t: "Name Repair", i: FileClock },
     { v: "devices", t: "Devices", i: Camera },
+    { v: "locations", t: "Locations", i: MapPin },
     { v: "vault", t: "Trash Vault", i: RotateCcw },
   ];
   return (
@@ -270,6 +338,7 @@ export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions:
         <TabsContent value="hogs" className="mt-4"><Hogs items={items} actions={actions} /></TabsContent>
         <TabsContent value="repair" className="mt-4"><Repair items={items} actions={actions} /></TabsContent>
         <TabsContent value="devices" className="mt-4"><Devices items={items} actions={actions} /></TabsContent>
+        <TabsContent value="locations" className="mt-4"><Locations items={items} actions={actions} /></TabsContent>
         <TabsContent value="vault" className="mt-4"><Vault actions={actions} /></TabsContent>
       </Tabs>
     </div>

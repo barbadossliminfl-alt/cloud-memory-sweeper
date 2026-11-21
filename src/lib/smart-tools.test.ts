@@ -42,3 +42,18 @@ describe("smart tools", () => {
     expect(daysLeft(0, 40 * 86_400_000)).toBe(0);
   });
 });
+
+import { locationGroups } from "./smart-tools";
+describe("locationGroups", () => {
+  it("puts nearby shots in one place and files without GPS aside", () => {
+    const base = { size: 1, modified: 0, kind: "image" as const, width: 1, height: 1, hash: "", downloadUrl: "" };
+    const { places, noLocation } = locationGroups([
+      { ...base, id: "a", name: "a", lat: 48.85, lon: 2.35 },
+      { ...base, id: "b", name: "b", lat: 48.86, lon: 2.34 },
+      { ...base, id: "c", name: "c", lat: 35.68, lon: 139.69 },
+      { ...base, id: "d", name: "d" },
+    ]);
+    expect(places.map((p) => p.items.map((i) => i.id))).toEqual([["a", "b"], ["c"]]);
+    expect(noLocation.map((i) => i.id)).toEqual(["d"]);
+  });
+});
