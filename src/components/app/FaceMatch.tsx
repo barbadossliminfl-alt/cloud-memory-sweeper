@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Pause, Play, ScanFace, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { freshUrl } from "@/lib/fresh-token";
-import { findMatches, type Face, type FaceMatch } from "@/lib/faces/match";
+import { findMatches, sameFolderIds, type Face, type FaceMatch } from "@/lib/faces/match";
 import type { IndexState } from "@/lib/faces/indexer";
 import { MediaThumbnail } from "./MediaThumbnail";
 import type { BrowseItem } from "./MediaBrowser";
@@ -46,6 +47,7 @@ export function FaceMatchDialog({ item, items, onOpen, onClose }: { item: Browse
   const [error, setError] = useState("");
   const [chosen, setChosen] = useState<number | null>(null);
   const [index, setIndex] = useState<Map<string, Face[]> | null>(null);
+  const [folderOnly, setFolderOnly] = useState(false);
   const { state } = useIndexer();
   const src = freshUrl(item.full || item.thumb) ?? "";
 
@@ -60,13 +62,17 @@ export function FaceMatchDialog({ item, items, onOpen, onClose }: { item: Browse
   const refreshTick = Math.floor((state?.done ?? 0) / 25);
   useEffect(() => { void import("@/lib/faces/store").then((m) => m.loadFaceIndex()).then((m) => setIndex(new Map(m))); }, [refreshTick, state?.running]);
 
-  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  // "This folder only" narrows the search to photos that sit beside the queried photo.
+  const multiFolder = useMemo(() => new Set(items.map((i) => i.folderPath ?? "")).size > 1, [items]);
+  const scope = useMemo(() => (folderOnly && multiFolder ? sameFolderIds(items, item) : null), [folderOnly, multiFolder, items, item]);
+  const scoped = useMemo(() => (scope ? items.filter((i) => scope.has(i.id)) : items), [items, scope]);
+  const byId = useMemo(() => new Map(scoped.map((i) => [i.id, i])), [scoped]);
   const matches: FaceMatch[] = useMemo(() => {
     const q = chosen !== null ? faces?.[chosen] : undefined;
     if (!q || !index) return [];
     return findMatches(q.d, index, undefined, item.id).filter((m) => byId.has(m.id));
   }, [chosen, faces, index, item.id, byId]);
-  const photoCount = useMemo(() => items.filter((i) => i.kind === "image").length, [items]);
+  const photoCount = useMemo(() => scoped.filter((i) => i.kind === "image").length, [scoped]);
 
   return createPortal(
     <div className="fixed inset-0 z-50 overflow-y-auto bg-background/80 backdrop-blur-sm" role="dialog" aria-label="Find this person">
@@ -74,6 +80,12 @@ export function FaceMatchDialog({ item, items, onOpen, onClose }: { item: Browse
         <div className="mb-4 flex items-center gap-3">
           <ScanFace className="size-6 text-primary" />
           <h2 className="flex-1 text-xl font-semibold">Find this person</h2>
+          {multiFolder && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <Checkbox id="face-folder-only" checked={folderOnly} onCheckedChange={(v) => setFolderOnly(v === true)} className="size-4" />
+              This folder only
+            </label>
+          )}
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close"><X className="size-5" /></Button>
         </div>
         <div className="relative mx-auto w-fit max-w-full">
@@ -93,8 +105,10 @@ export function FaceMatchDialog({ item, items, onOpen, onClose }: { item: Browse
         <FaceIndexBar items={items} />
         {chosen !== null && (
           <section className="mt-5">
-            <h3 className="mb-1 font-semibold">{matches.length.toLocaleString()} matching photo{matches.length === 1 ? "" : "s"}</h3>
-            <p className="mb-3 text-xs text-muted-foreground">Searched {(index?.size ?? 0).toLocaleString()} of {photoCount.toLocaleString()} photos in the face index{(index?.size ?? 0) < photoCount ? " — index more photos to widen the search." : "."}</p>
+            <h3 className="mb-1 font-semibold">{matches.length.toLocaleString()} matching photo{matches.length === 1 ? "" : "s"}{scope ? " in this folder" : ""}</h3>
+            <p className="mb-3 text-xs text-muted-foreground">{scope
+              ? `Search limited to this folder · ${photoCount.toLocaleString()} photo${photoCount === 1 ? "" : "s"} here.`
+              : <>Searched {(index?.size ?? 0).toLocaleString()} of {photoCount.toLocaleString()} photos in the face index{(index?.size ?? 0) < photoCount ? " — index more photos to widen the search." : "."}</>}</p>
             <div className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
               {matches.map((m) => { const it = byId.get(m.id)!; return (
                 <button key={m.id} type="button" onClick={() => onOpen(it)} title={it.name} className="group relative aspect-square overflow-hidden rounded-xl bg-muted ring-primary hover:ring-2">

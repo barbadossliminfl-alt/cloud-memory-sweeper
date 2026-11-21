@@ -17,6 +17,12 @@ export function matchScore(distance: number): number {
   return Math.max(0, Math.min(100, Math.round((1 - distance / 1.2) * 100)));
 }
 
+/** Ids of items that live in the same folder as `source`; a missing path counts as the root folder. */
+export function sameFolderIds<T extends { id: string; folderPath?: string }>(items: Iterable<T>, source: T): Set<string> {
+  const key = source.folderPath ?? "";
+  return new Set([...items].filter((i) => (i.folderPath ?? "") === key).map((i) => i.id));
+}
+
 /** Best-matching face in each photo, closest first; photos with no face under the threshold are skipped. */
 export function findMatches(query: ArrayLike<number>, index: Iterable<[string, Face[]]>, threshold = MATCH_DISTANCE, exclude?: string): FaceMatch[] {
   const out: FaceMatch[] = [];

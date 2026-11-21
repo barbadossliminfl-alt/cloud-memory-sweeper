@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findMatches, faceDistance } from "./match";
+import { findMatches, faceDistance, sameFolderIds } from "./match";
 
 const box = { x: 0, y: 0, w: 0.1, h: 0.1 };
 describe("face matching", () => {
@@ -15,4 +15,15 @@ describe("face matching", () => {
     expect(res[0]!.distance).toBeCloseTo(0.1);
   });
   it("computes Euclidean distance", () => { expect(faceDistance([3, 0], [0, 4])).toBe(5); });
+  it("keeps only items from the source photo's folder, treating a missing path as the root", () => {
+    const items = [
+      { id: "src", folderPath: "/Pictures/2024" },
+      { id: "same", folderPath: "/Pictures/2024" },
+      { id: "other", folderPath: "/Pictures/2023" },
+      { id: "root" },
+      { id: "root2" },
+    ];
+    expect([...sameFolderIds(items, items[0]!)]).toEqual(["src", "same"]);
+    expect([...sameFolderIds(items, items[3]!)]).toEqual(["root", "root2"]);
+  });
 });
