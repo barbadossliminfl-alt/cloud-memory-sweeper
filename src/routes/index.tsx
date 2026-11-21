@@ -270,7 +270,7 @@ function Index() {
       const t = encodeURIComponent((await supabase.auth.getSession()).data.session?.access_token ?? "");
       return nodes.flatMap((folder) => [...(folder as OdFolder).items, ...((folder as OdFolder).music ?? [])].map((it) => ({ it, folderPath: folder.path }))).map(({ it, folderPath }) => {
         const id = encodeURIComponent(it.id);
-        return { id: it.id, name: it.name, kind: it.kind, modified: it.modified, folderPath, ...(it.camera ? { camera: it.camera } : {}), ...(it.lat !== undefined && it.lon !== undefined ? { lat: it.lat, lon: it.lon } : {}), ...(it.capturedAt !== undefined ? { capturedAt: it.capturedAt } : {}), ...(it.createdAt !== undefined ? { createdAt: it.createdAt } : {}), thumb: it.kind === "audio" ? "" : `/api/onedrive/thumb/${id}?t=${t}`, full: it.kind !== "image" ? `/api/onedrive/content/${id}?t=${t}` : `/api/onedrive/thumb/${id}?t=${t}&size=big` };
+        return { id: it.id, name: it.name, kind: it.kind, modified: it.modified, folderPath, size: it.size, ...(it.width ? { width: it.width, height: it.height } : {}), ...(it.duration ? { duration: it.duration } : {}), ...(it.camera ? { camera: it.camera } : {}), ...(it.lat !== undefined && it.lon !== undefined ? { lat: it.lat, lon: it.lon } : {}), ...(it.capturedAt !== undefined ? { capturedAt: it.capturedAt } : {}), ...(it.createdAt !== undefined ? { createdAt: it.createdAt } : {}), thumb: it.kind === "audio" ? "" : `/api/onedrive/thumb/${id}?t=${t}`, full: it.kind !== "image" ? `/api/onedrive/content/${id}?t=${t}` : `/api/onedrive/thumb/${id}?t=${t}&size=big` };
       });
     }
     return Promise.all(nodes.flatMap((folder) => (folder as FolderNode).files.map((f) => ({ f, path: folder.path }))).map(async ({ f, path }) => {

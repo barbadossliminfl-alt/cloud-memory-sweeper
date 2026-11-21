@@ -11,11 +11,13 @@ import { filterLibrary, monthSections, type LibraryKind } from "@/lib/media-libr
 import { MediaThumbnail } from "./MediaThumbnail";
 import { SearchBar } from "./SearchBar";
 import { searchMedia } from "@/lib/media-search";
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { ScanFace } from "lucide-react";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { ScanFace, Scissors, Copy, ClipboardPaste, Trash2, Info } from "lucide-react";
+import { ConfirmTrash } from "./FileActions";
+import { MediaDetails } from "./MediaDetails";
 import { FaceIndexBar, FaceMatchDialog } from "./FaceMatch";
 
-export interface BrowseItem { id: string; name: string; kind: LibraryKind; thumb: string; full: string; modified?: number; capturedAt?: number; createdAt?: number; folderPath?: string; camera?: string; lat?: number; lon?: number }
+export interface BrowseItem { id: string; name: string; kind: LibraryKind; thumb: string; full: string; modified?: number; capturedAt?: number; createdAt?: number; folderPath?: string; camera?: string; lat?: number; lon?: number; size?: number; width?: number; height?: number; duration?: number }
 export interface Subfolder { key: string; name: string; count: number }
 
 export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder, library = false, actions }: { actions?: FolderFileActions | undefined; title: string; load: () => Promise<BrowseItem[]>; onBack: () => void; subfolders?: Subfolder[]; onOpenSubfolder?: (key: string) => void; library?: boolean }) {
@@ -28,6 +30,11 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [faceOf, setFaceOf] = useState<BrowseItem | null>(null);
+  const [details, setDetails] = useState<BrowseItem | null>(null);
+  const [trashIds, setTrashIds] = useState<string[] | null>(null);
+  // Right-click acts on the whole selection when the clicked file is part of it.
+  const targets = (it: BrowseItem) => picked.has(it.id) && picked.size > 1 ? [...picked] : [it.id];
+  const done = () => { setPicked(new Set()); setSelecting(false); };
   useEffect(() => { let live = true; setItems(null); setFailed(false); load().then((r) => live && setItems(r)).catch(() => { if (live) { setItems([]); setFailed(true); } }); return () => { live = false; }; }, [load]);
   const filtered = useMemo(() => searchMedia(filterLibrary(items ?? [], kind), query), [items, kind, query]);
   // Library mode: each month is its own page, chosen with year/month dropdowns.
@@ -92,7 +99,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
         {library && <h3 className="mb-3 flex items-baseline gap-3"><span className="text-xl font-semibold">{section.year}</span><span className="text-sm text-muted-foreground">{section.month}</span></h3>}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
           {section.items.map((it) => (
-            <ContextMenu key={it.id}><ContextMenuTrigger asChild disabled={it.kind !== "image"}>
+            <ContextMenu key={it.id}><ContextMenuTrigger asChild>
             <Button variant="ghost" onClick={() => { if (!selecting) { setOpen(it); return; } setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} title={it.name} aria-label={selecting ? `Select ${it.name}` : `Open ${it.name}`} aria-pressed={selecting ? picked.has(it.id) : undefined} className={`${selecting && picked.has(it.id) ? "ring-2 " : ""}group relative aspect-square h-auto w-full overflow-hidden rounded-xl bg-muted p-0 ring-primary transition hover:ring-2`}>
               {it.kind === "audio" ? <span className="flex size-full flex-col items-center justify-between p-3"><Music className="size-6 text-primary" /><span className="w-full truncate text-xs">{it.name}</span></span> : <MediaThumbnail src={it.thumb} name={it.name} video={it.kind === "video"} className="size-full object-cover transition group-hover:scale-105" />}
               {actions && !library && <span role="checkbox" aria-checked={picked.has(it.id)} aria-label={`Select ${it.name}`} onClick={(e) => { e.stopPropagation(); setSelecting(true); setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} className={`absolute left-2 top-2 z-10 grid size-6 cursor-pointer place-items-center rounded-md border-2 border-primary ${picked.has(it.id) ? "bg-primary text-primary-foreground" : "bg-background/70"}`}>{picked.has(it.id) && <Check className="size-4" />}</span>}
@@ -103,13 +110,26 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
               )}
             </Button>
             </ContextMenuTrigger>
-            <ContextMenuContent><ContextMenuItem onSelect={() => setFaceOf(it)}><ScanFace className="mr-2 size-4" />Find this person</ContextMenuItem></ContextMenuContent>
+            <ContextMenuContent className="w-52">
+              {it.kind === "image" && <ContextMenuItem onSelect={() => setFaceOf(it)}><ScanFace className="mr-2 size-4" />Find this person</ContextMenuItem>}
+              {actions && !library && <>
+                {it.kind === "image" && <ContextMenuSeparator />}
+                <ContextMenuItem onSelect={() => { actions.onCut(targets(it)); done(); }}><Scissors className="mr-2 size-4" />Cut{targets(it).length > 1 ? ` ${targets(it).length} files` : ""}</ContextMenuItem>
+                <ContextMenuItem onSelect={() => { actions.onCopy(targets(it)); done(); }}><Copy className="mr-2 size-4" />Copy{targets(it).length > 1 ? ` ${targets(it).length} files` : ""}</ContextMenuItem>
+                <ContextMenuItem disabled={!actions.clipboard} onSelect={() => void actions.onPaste()}><ClipboardPaste className="mr-2 size-4" />{actions.clipboard ? `Paste ${actions.clipboard.count} here` : "Paste"}</ContextMenuItem>
+                <ContextMenuItem className="text-destructive focus:text-destructive" onSelect={() => setTrashIds(targets(it))}><Trash2 className="mr-2 size-4" />Delete{targets(it).length > 1 ? ` ${targets(it).length} files` : ""}</ContextMenuItem>
+              </>}
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={() => setDetails(it)}><Info className="mr-2 size-4" />Details</ContextMenuItem>
+            </ContextMenuContent>
             </ContextMenu>
           ))}
         </div></section>
       ))}
       {pageItems.length > limit && <Button variant="outline" className="mt-6 w-full" onClick={() => setLimit((n) => n + 120)}>Show more · {Math.min(limit, pageItems.length).toLocaleString()} of {pageItems.length.toLocaleString()}</Button>}
       {faceOf && items && <FaceMatchDialog item={faceOf} items={items} onOpen={setOpen} onClose={() => setFaceOf(null)} />}
+      {details && <MediaDetails item={details} onClose={() => setDetails(null)} />}
+      {actions && <ConfirmTrash open={!!trashIds} onOpenChange={(o) => { if (!o) setTrashIds(null); }} what={trashIds?.length === 1 ? (items?.find((i) => i.id === trashIds[0])?.name ?? "this file") : `${trashIds?.length ?? 0} files`} trashName={actions.trashName} onConfirm={() => { const ids = trashIds ?? []; setTrashIds(null); done(); void actions.onDelete(ids); }} />}
       {open && <Viewer item={open} onClose={() => setOpen(null)} />}
     </div>
   );
