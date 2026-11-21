@@ -28,12 +28,14 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { flattenTree as flatten, type TreeNode } from "@/lib/dedupe/sources";
 import { cn } from "@/lib/utils";
+import { SearchBar } from "./SearchBar";
 
 export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse, browseLibrary, ops, smartTools }: { smartTools?: SmartToolActions | undefined; ops?: TreeFileOps<T> | undefined; root: T; onScan: (f: T[]) => void; onBack: () => void; sourceName: string; browse?: (n: T) => Promise<BrowseItem[]>; browseLibrary?: (root: T, folders: T[]) => Promise<BrowseItem[]> }) {
   const all = useMemo(() => flatten(root), [root]);
   const [sel, setSel] = useState<Set<string>>(() => new Set(all.map((n) => n.path)));
   const [open, setOpen] = useState<Set<string>>(() => new Set([root.path]));
   const [showTree, setShowTree] = useState(false);
+  const [folderQuery, setFolderQuery] = useState("");
   const everything = sel.size === all.length;
   // Private folders stay locked (hidden from browsing, library, tools and scans) until their PIN is entered this session.
   const [unlocked, setUnlocked] = useState<Set<string>>(() => new Set());
@@ -208,7 +210,14 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
       </div>
 
       {showTree && <div id="cloud-folder-tree" className="glass mt-4 max-h-[46vh] overflow-y-auto rounded-2xl p-2">
-        <Row n={root} depth={0} />
+        <SearchBar value={folderQuery} onChange={setFolderQuery} placeholder="Search folders by name…" className="mb-2" />
+        {folderQuery.trim() ? (() => {
+          const words = folderQuery.toLowerCase().trim().split(/\s+/);
+          const hits: TreeNode[] = [];
+          const walk = (n: TreeNode) => { if (n !== root && words.every((w) => n.path.toLowerCase().includes(w))) hits.push(n); if (!locked(n)) n.children.forEach(walk); };
+          walk(root);
+          return hits.length ? hits.slice(0, 200).map((n) => <Row key={n.path} n={n} depth={0} />) : <p className="p-4 text-center text-sm text-muted-foreground">No folders match “{folderQuery}”.</p>;
+        })() : <Row n={root} depth={0} />}
       </div>}
       {ops && <>
         {ops.createPrivateFolder && <NewPrivateFolderDialog open={!!privateIn} onOpenChange={(o) => !o && setPrivateIn(null)} onCreate={async (name, pin) => { const p = privateIn; if (p) { await attempt(() => ops.createPrivateFolder!(p, name, pin), `Created private folder ${name}`); setOpen((o) => new Set([...o, p.path])); } }} />}

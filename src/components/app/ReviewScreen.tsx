@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { freshUrl } from "@/lib/fresh-token";
 import { Viewer } from "./MediaBrowser";
 import { MediaThumbnail } from "./MediaThumbnail";
+import { SearchBar } from "./SearchBar";
+import { searchMedia } from "@/lib/media-search";
 import { groupDate, yearPages, initialMarked, selectedForYear, filterByKind, type ReviewKind } from "@/lib/dedupe/review";
 
 export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
@@ -25,12 +27,14 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
   const [confirm, setConfirm] = useState(false);
 
   const [kind, setKind] = useState<ReviewKind>("all");
+  const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [completed, setCompleted] = useState<Set<string>>(new Set());
-  const shown = useMemo(() => filterByKind(groups, kind), [groups, kind]);
+  // A duplicate set stays visible when any of its files matches the search, so sets are never split.
+  const shown = useMemo(() => filterByKind(groups, kind).filter((g) => !query.trim() || searchMedia(g.items, query).length > 0), [groups, kind, query]);
   const pages = useMemo(() => yearPages(shown), [shown]);
   // Counts for the photo / video buttons, so the user can see what each one holds.
   const counts = useMemo(() => ({ image: filterByKind(groups, "image").length, video: filterByKind(groups, "video").length }), [groups]);
@@ -80,6 +84,14 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
       </div>
     );
 
+  if (!shown.length && query.trim())
+    return (
+      <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
+        <SearchBar value={query} onChange={(v) => { setQuery(v); setPage(0); }} />
+        <p className="mt-12 text-center text-muted-foreground">No duplicate sets match “{query}”.</p>
+      </div>
+    );
+
   if (!shown.length)
     return (
       <div className="grid min-h-[70vh] place-items-center text-center animate-rise">
@@ -104,7 +116,8 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
         <Button variant="ghost" onClick={onRestart}><RotateCcw />Start over</Button>
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-2" aria-label="File type filters">
+      <SearchBar value={query} onChange={(v) => { setQuery(v); setPage(0); }} className="mt-6" />
+      <div className="mt-3 flex flex-wrap gap-2" aria-label="File type filters">
         {([{ kind: "all", label: "All files", icon: null }, { kind: "image", label: "Photos", icon: Image }, { kind: "video", label: "Videos", icon: Film }] as const).map((filter) => (
           <Button key={filter.kind} size="sm" variant={kind === filter.kind ? "default" : "outline"} aria-pressed={kind === filter.kind}
             onClick={() => { setKind((previous) => previous === filter.kind ? "all" : filter.kind); setPage(0); window.scrollTo(0, 0); }}>

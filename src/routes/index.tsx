@@ -268,16 +268,16 @@ function Index() {
     const nodes = folders ?? [n];
     if (source === "onedrive") {
       const t = encodeURIComponent((await supabase.auth.getSession()).data.session?.access_token ?? "");
-      return nodes.flatMap((folder) => [...(folder as OdFolder).items, ...((folder as OdFolder).music ?? [])]).map((it) => {
+      return nodes.flatMap((folder) => [...(folder as OdFolder).items, ...((folder as OdFolder).music ?? [])].map((it) => ({ it, folderPath: folder.path }))).map(({ it, folderPath }) => {
         const id = encodeURIComponent(it.id);
-        return { id: it.id, name: it.name, kind: it.kind, modified: it.modified, ...(it.capturedAt !== undefined ? { capturedAt: it.capturedAt } : {}), ...(it.createdAt !== undefined ? { createdAt: it.createdAt } : {}), thumb: it.kind === "audio" ? "" : `/api/onedrive/thumb/${id}?t=${t}`, full: it.kind !== "image" ? `/api/onedrive/content/${id}?t=${t}` : `/api/onedrive/thumb/${id}?t=${t}&size=big` };
+        return { id: it.id, name: it.name, kind: it.kind, modified: it.modified, folderPath, ...(it.camera ? { camera: it.camera } : {}), ...(it.lat !== undefined && it.lon !== undefined ? { lat: it.lat, lon: it.lon } : {}), ...(it.capturedAt !== undefined ? { capturedAt: it.capturedAt } : {}), ...(it.createdAt !== undefined ? { createdAt: it.createdAt } : {}), thumb: it.kind === "audio" ? "" : `/api/onedrive/thumb/${id}?t=${t}`, full: it.kind !== "image" ? `/api/onedrive/content/${id}?t=${t}` : `/api/onedrive/thumb/${id}?t=${t}&size=big` };
       });
     }
     return Promise.all(nodes.flatMap((folder) => (folder as FolderNode).files.map((f) => ({ f, path: folder.path }))).map(async ({ f, path }) => {
       const file = await f.handle.getFile();
       const url = URL.createObjectURL(file);
       const kind = /\.(mp4|mov|m4v|avi|mkv|webm|wmv|3gp)$/i.test(f.handle.name) ? "video" as const : "image" as const;
-      return { id: `${path}/${f.handle.name}`, name: f.handle.name, kind, modified: file.lastModified, thumb: kind === "image" ? url : "", full: url };
+      return { id: `${path}/${f.handle.name}`, name: f.handle.name, folderPath: path, kind, modified: file.lastModified, thumb: kind === "image" ? url : "", full: url };
     }));
   }, [source]);
 

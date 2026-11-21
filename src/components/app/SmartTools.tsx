@@ -13,6 +13,8 @@ import type { OdFolder } from "@/lib/onedrive.functions";
 import { placedItems, findBursts, findClutter, spaceHogs, renamePlan, cameraBreakdown, daysLeft, locationGroups, type PlacedItem } from "@/lib/smart-tools";
 import { readVault, forgetTrashed, type VaultEntry } from "@/lib/trash-vault";
 import { cn } from "@/lib/utils";
+import { SearchBar } from "./SearchBar";
+import { searchMedia } from "@/lib/media-search";
 import { placeLookupKey, verifiedPlaceName } from "@/lib/place-names";
 import { Link } from "@tanstack/react-router";
 
@@ -323,7 +325,9 @@ const Empty = ({ text }: { text: string }) => <div className="glass grid place-i
 const Stat = ({ label, value }: { label: string; value: string }) => <div className="glass rounded-xl p-3"><div className="text-xs text-muted-foreground">{label}</div><div className="text-lg font-semibold">{value}</div></div>;
 
 export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions: SmartToolActions; onBack: () => void }) {
-  const items = useMemo(() => placedItems(root), [root]);
+  const all = useMemo(() => placedItems(root), [root]);
+  const [query, setQuery] = useState("");
+  const items = useMemo(() => searchMedia(all, query), [all, query]);
   const [viewing, setViewing] = useState<PlacedItem | null>(null);
   const tabs = [
     { v: "bursts", t: "Burst Cleaner", i: Images },
@@ -340,7 +344,8 @@ export function SmartTools({ root, actions, onBack }: { root: OdFolder; actions:
     <div className="mx-auto max-w-5xl animate-rise px-6 py-10">
       <button onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" />Back</button>
       <h2 className="text-3xl font-bold">Smart Tools</h2>
-      <p className="mt-1 text-muted-foreground">{items.length.toLocaleString()} photos & videos ready — no scanning needed.</p>
+      <p className="mt-1 text-muted-foreground">{query.trim() ? `${items.length.toLocaleString()} of ${all.length.toLocaleString()} photos & videos match` : `${all.length.toLocaleString()} photos & videos ready — no scanning needed.`}</p>
+      <SearchBar value={query} onChange={setQuery} className="mt-4" />
       <Tabs defaultValue="bursts" className="mt-6">
         <TabsList className="h-auto flex-wrap justify-start">
           {tabs.map(({ v, t, i: Icon }) => <TabsTrigger key={v} value={v} className="gap-1.5"><Icon className="size-4" />{t}</TabsTrigger>)}
