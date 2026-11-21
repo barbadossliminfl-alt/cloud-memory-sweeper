@@ -69,7 +69,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
           </Select>
           <Select value={page.key} onValueChange={goTo}>
             <SelectTrigger className="w-40" aria-label="Month"><SelectValue /></SelectTrigger>
-            <SelectContent>{months.filter((m) => m.year === page.year).map((m) => <SelectItem key={m.key} value={m.key}>{m.month || "Undated"} · {m.items.length}</SelectItem>)}</SelectContent>
+            <SelectContent>{months.filter((m) => m.year === page.year).map((m) => <SelectItem key={m.key} value={m.key}>{m.month || "Undated"}</SelectItem>)}</SelectContent>
           </Select>
           <div className="ml-auto flex gap-2">
             <Button variant="outline" size="sm" disabled={pageIndex === 0} onClick={() => { const month = months[pageIndex - 1]; if (month) goTo(month.key); }}><ChevronLeft className="size-4" />Newer</Button>
