@@ -82,6 +82,17 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
     await attempt(() => ops.pasteFolder!(folder, dest, mode), `${mode === "cut" ? "Moved" : "Copied"} ${folder.name} to ${dest.name}`);
     if (mode === "cut") setFolderClip(null);
   };
+  // Same file actions everywhere: folder view pastes into that folder, Entire Library pastes into the drive root.
+  const fileActions = (dest: T) => !ops ? undefined : {
+    clipboard: clip && { mode: clip.mode, count: clip.ids.length },
+    trashName: ops.trashName,
+    onCut: (ids: string[]) => { setClip({ mode: "cut", ids }); toast(`${ids.length} cut — open a folder and paste`); },
+    onCopy: (ids: string[]) => { setClip({ mode: "copy", ids }); toast(`${ids.length} copied — open a folder and paste`); },
+    onPaste: () => pasteInto(dest).catch(() => {}),
+    onClearClipboard: () => setClip(null),
+    onDelete: (ids: string[]) => attempt(() => ops.deleteFiles(ids), `Moved ${ids.length} to ${ops.trashName}`).catch(() => {}),
+    onNewFolder: (name: string) => attempt(() => ops.createFolder(dest, name), `Created ${name}`),
+  };
   const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
   const libraryCache = useMemo(() => ({ pending: undefined as Promise<BrowseItem[]> | undefined }), [root, browse, browseLibrary]);
   const loadLibrary = useCallback(async () => {
@@ -155,23 +166,14 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
   };
 
   if (tools && smartTools) return <SmartTools root={prune(root) as unknown as OdFolder} actions={smartTools} onBack={() => setTools(false)} />;
-  if (library) return <MediaBrowser title="Entire library" library load={loadLibrary} onBack={() => setLibrary(false)} />;
+  if (library) return <MediaBrowser title="Entire library" library load={loadLibrary} onBack={() => setLibrary(false)} actions={fileActions(root)} />;
   if (viewing) return (
     <MediaBrowser
       title={viewing.name}
       load={loadViewing}
       onBack={() => setStack((s) => s.slice(0, -1))}
       subfolders={viewing.children.filter((c) => !locked(c)).map((c) => ({ key: c.path, name: c.name, count: c.total }))}
-      actions={ops ? {
-        clipboard: clip && { mode: clip.mode, count: clip.ids.length },
-        trashName: ops.trashName,
-        onCut: (ids) => { setClip({ mode: "cut", ids }); toast(`${ids.length} cut — open a folder and paste`); },
-        onCopy: (ids) => { setClip({ mode: "copy", ids }); toast(`${ids.length} copied — open a folder and paste`); },
-        onPaste: () => pasteInto(viewing).catch(() => {}),
-        onClearClipboard: () => setClip(null),
-        onDelete: (ids) => attempt(() => ops.deleteFiles(ids), `Moved ${ids.length} to ${ops.trashName}`).catch(() => {}),
-        onNewFolder: (name) => attempt(() => ops.createFolder(viewing, name), `Created ${name}`),
-      } : undefined}
+      actions={fileActions(viewing)}
       onOpenSubfolder={(key) => { const c = viewing.children.find((x) => x.path === key); if (c) setStack((s) => [...s, c as T]); }}
     />
   );

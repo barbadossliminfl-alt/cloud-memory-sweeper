@@ -80,7 +80,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
       {library && items && items.some((i) => i.kind === "image") && <FaceIndexBar items={items} />}
       <SearchBar value={query} onChange={(v) => { setQuery(v); setLimit(120); setPageKey(null); }} className="mt-4" />
       <p className="mt-1 text-muted-foreground">{items ? `${filtered.length.toLocaleString()} ${kind === "image" ? "images" : kind === "video" ? "videos" : kind === "audio" ? "music files" : "media files"}` : "Loading…"}</p>
-      {actions && !library && <FileToolbar actions={actions} selecting={selecting} setSelecting={setSelecting} selected={[...picked]} clearSelection={() => setPicked(new Set())} selectAll={() => setPicked(new Set(filtered.map((i) => i.id)))} />}
+      {actions && <FileToolbar actions={actions} selecting={selecting} setSelecting={setSelecting} selected={[...picked]} clearSelection={() => setPicked(new Set())} selectAll={() => setPicked(new Set(filtered.map((i) => i.id)))} />}
       {!!subfolders?.length && (
         <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
           {subfolders.map((f) => (
@@ -105,7 +105,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
             <ContextMenu key={it.id}><ContextMenuTrigger asChild>
             <Button variant="ghost" onClick={() => { if (!selecting) { setOpen(it); return; } setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} title={it.name} aria-label={selecting ? `Select ${it.name}` : `Open ${it.name}`} aria-pressed={selecting ? picked.has(it.id) : undefined} className={`${selecting && picked.has(it.id) ? "ring-2 " : ""}group relative aspect-square h-auto w-full overflow-hidden rounded-xl bg-muted p-0 ring-primary transition hover:ring-2`}>
               {it.kind === "audio" ? <span className="flex size-full flex-col items-center justify-between p-3"><Music className="size-6 text-primary" /><span className="w-full truncate text-xs">{it.name}</span></span> : <MediaThumbnail src={it.thumb} name={it.name} video={it.kind === "video"} className="size-full object-cover transition group-hover:scale-105" />}
-              {actions && !library && <span role="checkbox" aria-checked={picked.has(it.id)} aria-label={`Select ${it.name}`} onClick={(e) => { e.stopPropagation(); setSelecting(true); setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} className={`absolute left-2 top-2 z-10 grid size-6 cursor-pointer place-items-center rounded-md border-2 border-primary ${picked.has(it.id) ? "bg-primary text-primary-foreground" : "bg-background/70"}`}>{picked.has(it.id) && <Check className="size-4" />}</span>}
+              {actions && <span role="checkbox" aria-checked={picked.has(it.id)} aria-label={`Select ${it.name}`} onClick={(e) => { e.stopPropagation(); setSelecting(true); setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} className={`absolute left-2 top-2 z-10 grid size-6 cursor-pointer place-items-center rounded-md border-2 border-primary ${picked.has(it.id) ? "bg-primary text-primary-foreground" : "bg-background/70"}`}>{picked.has(it.id) && <Check className="size-4" />}</span>}
               {it.kind !== "image" && !selecting && (
                 <span className="absolute inset-0 grid place-items-center">
                   <span className="grid size-11 place-items-center rounded-full bg-background/70 backdrop-blur"><Play className="ml-0.5 size-5 fill-foreground" /></span>
@@ -115,7 +115,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
             </ContextMenuTrigger>
             <ContextMenuContent className="w-52">
               {it.kind === "image" && <ContextMenuItem onSelect={() => setFaceOf(it)}><ScanFace className="mr-2 size-4" />Find this person</ContextMenuItem>}
-              {actions && !library && <>
+              {actions && <>
                 {it.kind === "image" && <ContextMenuSeparator />}
                 <ContextMenuItem onSelect={() => { actions.onCut(targets(it)); done(); }}><Scissors className="mr-2 size-4" />Cut{targets(it).length > 1 ? ` ${targets(it).length} files` : ""}</ContextMenuItem>
                 <ContextMenuItem onSelect={() => { actions.onCopy(targets(it)); done(); }}><Copy className="mr-2 size-4" />Copy{targets(it).length > 1 ? ` ${targets(it).length} files` : ""}</ContextMenuItem>
