@@ -45,6 +45,18 @@ describe("smart tools", () => {
 
 import { locationGroups } from "./smart-tools";
 describe("locationGroups", () => {
+  it("keeps Miami and India separate and excludes invalid coordinates", () => {
+    const { places, noLocation } = locationGroups([
+      it0({ id: "miami", lat: 25.7617, lon: -80.1918 }),
+      it0({ id: "india", lat: 25.7617, lon: 80.1918 }),
+      it0({ id: "bad", lat: NaN, lon: 80 }),
+      it0({ id: "empty", lat: 0, lon: 0 }),
+    ]);
+    expect(places.map((p) => ({ ids: p.items.map((i) => i.id), lon: p.lon }))).toEqual([
+      { ids: ["miami"], lon: -80.125 }, { ids: ["india"], lon: 80.125 },
+    ]);
+    expect(noLocation.map((i) => i.id)).toEqual(["bad", "empty"]);
+  });
   it("puts nearby shots in one place and files without GPS aside", () => {
     const base = { size: 1, modified: 0, kind: "image" as const, width: 1, height: 1, hash: "", downloadUrl: "" };
     const { places, noLocation } = locationGroups([

@@ -1,4 +1,6 @@
 # Twinly roadmap
+- [x] Validate location grouping and lookup results: reject invalid GPS and distant map responses, use stable signed-coordinate cache keys, discard old unverified labels; 83 tests passed and automatic build OK.
+- [ ] Trace the specific Miami media labeled India — waiting for an affected filename; live OneDrive inspection did not reach Locations while the library was loading.
 - [x] Handle OneDrive video-processing errors with smaller-poster recovery and unavailable-preview tiles; respect full provider cooldowns during scans. Two live affected files verified as Microsoft processing failures; complete live-library check did not finish during verification.
 - [x] Resolve Entire Library freezing: batch cached-tree mapping, stable loader, reused month formatter; real 40,394-file OneDrive opened under one second, year/month and filters responded, reopening made zero extra server calls
 - [x] Sort Entire Library by original capture metadata, then filesystem creation metadata; files without either stay Undated; sorting and library regression tests passed, automatic build OK

@@ -13,6 +13,7 @@ import type { OdFolder } from "@/lib/onedrive.functions";
 import { placedItems, findBursts, findClutter, spaceHogs, renamePlan, cameraBreakdown, daysLeft, locationGroups, type PlacedItem } from "@/lib/smart-tools";
 import { readVault, forgetTrashed, type VaultEntry } from "@/lib/trash-vault";
 import { cn } from "@/lib/utils";
+import { placeLookupKey, verifiedPlaceName } from "@/lib/place-names";
 
 export interface SmartToolActions {
   trashName: string;
@@ -205,8 +206,14 @@ function DeviceFiles({ group, items, actions, onBack, backLabel = "All devices" 
 }
 
 
-const PLACE_KEY = "cb-place-names-v2";
-const placeCache = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(PLACE_KEY) ?? "{}"); } catch { return {}; } };
+const PLACE_KEY = "cb-place-names-v3";
+const placeCache = (): Record<string, string> => {
+  try {
+    const data: unknown = JSON.parse(localStorage.getItem(PLACE_KEY) ?? "{}");
+    if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+    return Object.fromEntries(Object.entries(data).filter(([, value]) => typeof value === "string"));
+  } catch { return {}; }
+};
 const coordLabel = (lat: number, lon: number) => `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? "E" : "W"}`;
 
 /** Looks up place names one at a time (OpenStreetMap allows 1 per second) and remembers them on this PC. */
@@ -215,25 +222,27 @@ function usePlaceNames(points: { key: string; lat: number; lon: number }[]) {
   useEffect(() => {
     setNames(placeCache());
     let stop = false;
+    const controller = new AbortController();
     void (async () => {
       for (const p of points) {
         if (stop) return;
-        if (placeCache()[p.key]) continue;
+        const cacheKey = placeLookupKey(p);
+        if (placeCache()[cacheKey]) continue;
         try {
-          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=en&lat=${p.lat}&lon=${p.lon}`);
+          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=en&lat=${p.lat}&lon=${p.lon}`, { signal: controller.signal });
           if (r.ok) {
-            const a = ((await r.json()) as { address?: Record<string, string> }).address ?? {};
-            // City, state and country only — never counties or other obscure regions.
-            const city = a["city"] ?? a["town"] ?? a["village"];
-            const state = a["state"] && a["state"] !== city ? a["state"] : undefined;
-            const name = [city ?? state, city ? state : undefined, a["country"]].filter(Boolean).join(", ");
-            if (name) { const c = { ...placeCache(), [p.key]: name }; localStorage.setItem(PLACE_KEY, JSON.stringify(c)); if (!stop) setNames(c); }
+            const name = verifiedPlaceName(p, await r.json());
+            if (name && !stop) {
+              const c = { ...placeCache(), [cacheKey]: name };
+              setNames(c);
+              try { localStorage.setItem(PLACE_KEY, JSON.stringify(c)); } catch { /* Names still work when storage is unavailable. */ }
+            }
           }
         } catch { /* offline: keep coordinates */ }
         await new Promise((res) => setTimeout(res, 1100));
       }
     })();
-    return () => { stop = true; };
+    return () => { stop = true; controller.abort(); };
   }, [points]);
   return names;
 }
@@ -246,7 +255,7 @@ function Locations({ items, actions }: { items: PlacedItem[]; actions: SmartTool
   const [open, setOpen] = useState<string | null>(null);
   const [limit, setLimit] = useState(40);
   const names = usePlaceNames(useMemo(() => places.slice(0, limit), [places, limit]));
-  const label = (p: { key: string; lat: number; lon: number }) => names[p.key] ?? coordLabel(p.lat, p.lon);
+  const label = (p: { key: string; lat: number; lon: number }) => names[placeLookupKey(p)] ?? coordLabel(p.lat, p.lon);
   const sorted = useMemo(() => [...places].sort((a, b) => sort === "recent" ? b.last - a.last : sort === "name" ? label(a).localeCompare(label(b)) : b.items.length - a.items.length), [places, sort, names]);
   if (open === "none") return <DeviceFiles group={{ device: "No location data", items: noLocation }} items={items} actions={actions} onBack={() => setOpen(null)} backLabel="All places" />;
   const current = places.find((p) => p.key === open);
