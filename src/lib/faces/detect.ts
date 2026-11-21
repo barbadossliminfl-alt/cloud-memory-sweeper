@@ -10,6 +10,7 @@ function engine(): Promise<FaceApi> {
     const url = "/models/faces";
     await Promise.all([
       faceapi.nets.ssdMobilenetv1.loadFromUri(url),
+      faceapi.nets.tinyFaceDetector.loadFromUri(url),
       faceapi.nets.faceLandmark68Net.loadFromUri(url),
       faceapi.nets.faceRecognitionNet.loadFromUri(url),
     ]);
@@ -19,7 +20,7 @@ function engine(): Promise<FaceApi> {
 
 export const warmFaceEngine = () => engine().then(() => undefined);
 
-async function loadImage(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
+export async function loadImage(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
   const res = await fetch(url, signal ? { signal } : {});
   if (!res.ok) throw new Error(`image ${res.status}`);
   const blobUrl = URL.createObjectURL(await res.blob());
@@ -31,13 +32,24 @@ async function loadImage(url: string, signal?: AbortSignal): Promise<HTMLImageEl
   } finally { setTimeout(() => URL.revokeObjectURL(blobUrl), 0); }
 }
 
-/** Detect every face in a photo; boxes are fractions of the image size. */
-export async function detectFaces(url: string, signal?: AbortSignal): Promise<Face[]> {
-  const [faceapi, img] = await Promise.all([engine(), loadImage(url, signal)]);
+/** "fast" (TinyFaceDetector) is for background indexing; "accurate" (SSD MobileNet) for the photo the user opens. */
+export type DetectMode = "fast" | "accurate";
+
+export async function detectInImage(img: HTMLImageElement, mode: DetectMode = "accurate"): Promise<Face[]> {
+  const faceapi = await engine();
   const W = img.naturalWidth || 1, H = img.naturalHeight || 1;
-  const found = await faceapi.detectAllFaces(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 })).withFaceLandmarks().withFaceDescriptors();
+  const opts = mode === "fast"
+    ? new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 })
+    : new faceapi.SsdMobilenetv1Options({ minConfidence: 0.5 });
+  const found = await faceapi.detectAllFaces(img, opts).withFaceLandmarks().withFaceDescriptors();
   return found.map((f) => {
     const b = f.detection.box;
     return { box: { x: b.x / W, y: b.y / H, w: b.width / W, h: b.height / H }, d: Array.from(f.descriptor, (v) => Math.round(v * 1e4) / 1e4) };
   });
+}
+
+/** Detect every face in a photo; boxes are fractions of the image size. */
+export async function detectFaces(url: string, signal?: AbortSignal, mode: DetectMode = "accurate"): Promise<Face[]> {
+  const [, img] = await Promise.all([engine(), loadImage(url, signal)]);
+  return detectInImage(img, mode);
 }

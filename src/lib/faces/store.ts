@@ -27,6 +27,13 @@ export async function saveFaces(id: string, faces: Face[]): Promise<void> {
   try { const d = await db(); d.transaction(STORE, "readwrite").objectStore(STORE).put(faces, id); } catch { /* memory copy still works */ }
 }
 
+/** Save many photos in one database transaction (much cheaper than one per photo). */
+export async function saveFacesBatch(entries: [string, Face[]][]): Promise<void> {
+  if (!entries.length) return;
+  for (const [id, f] of entries) memory.set(id, f);
+  try { const d = await db(); const st = d.transaction(STORE, "readwrite").objectStore(STORE); for (const [id, f] of entries) st.put(f, id); } catch { /* memory copy still works */ }
+}
+
 export async function clearFaceIndex(): Promise<void> {
   memory.clear();
   try { const d = await db(); d.transaction(STORE, "readwrite").objectStore(STORE).clear(); } catch { /* ignore */ }
