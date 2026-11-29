@@ -2,22 +2,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, Settings, ExternalLink, LogOut, Minus, ShieldCheck, Square, X } from "lucide-react";
+import { CheckCircle2, Copy, Settings, Minus, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { ConnectScreen, type SourceId } from "@/components/app/ConnectScreen";
 import { FolderPicker } from "@/components/app/FolderPicker";
 import { ScanScreen } from "@/components/app/ScanScreen";
 import { ReviewScreen } from "@/components/app/ReviewScreen";
 import { fmtBytes } from "@/components/app/format";
-import { ThemeMenuItems } from "@/components/app/ThemeToggle";
-import { TwoFactorDialog, TwoFactorGate } from "@/components/app/TwoFactor";
+import { SettingsPanel } from "@/components/app/SettingsPanel";
+import { TwoFactorGate } from "@/components/app/TwoFactor";
 import { groupDuplicates } from "@/lib/dedupe/engine";
 import { buildDemoLibrary, pickFolder, scanFolders, supportsFolderAccess, type FolderNode } from "@/lib/dedupe/sources";
 import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
@@ -64,7 +57,7 @@ const connectOneDriveWithPopup = createClientOnlyFn(async () => {
 
 function Index() {
   const [step, setStep] = useLibraryWindowState<Step>("step", "connect");
-  const [twoFactorOpen, setTwoFactorOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [connected, setConnected] = useLibraryWindowState<SourceId[]>("connected", []);
   const [root, setRoot] = useLibraryWindowState<TreeNode | null>("root", null);
   const [source, setSource] = useLibraryWindowState<SourceId>("source", "icloud");
@@ -483,32 +476,11 @@ function Index() {
           <span className="grid size-8 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-4" /></span>
           <span className="font-display text-lg font-semibold">Cloud Breeze</span>
         </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Settings" className="rounded-full">
-              <Settings className="size-5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuItem onClick={() => window.open("https://account.microsoft.com", "_blank", "noopener,noreferrer")}>
-              <ExternalLink className="size-4" /> View your Microsoft account
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setTwoFactorOpen(true)}>
-              <ShieldCheck className="size-4" /> Two-step sign-in
-            </DropdownMenuItem>
-            <ThemeMenuItems />
-            {(connected.includes("onedrive") || od?.signedIn) && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={logoutOneDrive}>
-                  <LogOut className="size-4" /> Log out of OneDrive
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button variant="ghost" size="icon" aria-label="Settings" className="rounded-full" onClick={() => setSettingsOpen(true)}>
+          <Settings className="size-5" />
+        </Button>
       </header>
-      <TwoFactorDialog open={twoFactorOpen} onOpenChange={setTwoFactorOpen} />
+      <SettingsPanel open={settingsOpen} onOpenChange={setSettingsOpen} oneDriveSignedIn={connected.includes("onedrive") || !!od?.signedIn} onLogoutOneDrive={logoutOneDrive} />
       <TwoFactorGate />
 
       {needAllow && step === "connect" && (

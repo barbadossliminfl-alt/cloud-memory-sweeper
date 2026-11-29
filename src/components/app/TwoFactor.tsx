@@ -9,6 +9,21 @@ const clean = (v: string) => v.replace(/\D/g, "").slice(0, 6);
 
 /** Settings dialog: add or remove an authenticator app. */
 export function TwoFactorDialog({ open, onOpenChange, onVerified }: { open: boolean; onOpenChange: (o: boolean) => void; onVerified?: (() => void) | undefined }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="glass max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><ShieldCheck className="size-5 text-primary" /> Two-step sign-in</DialogTitle>
+          <DialogDescription>Use an authenticator app (Microsoft or Google Authenticator) for a 6-digit code at sign-in.</DialogDescription>
+        </DialogHeader>
+        <AuthenticatorSetup active={open} onVerified={onVerified} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Authenticator-app setup body, shared by the dialog and the Settings panel. */
+export function AuthenticatorSetup({ active: open, onVerified, onStatus }: { active: boolean; onVerified?: (() => void) | undefined; onStatus?: ((on: boolean) => void) | undefined }) {
   const [factorId, setFactorId] = useState<string | null>(null);
   const [active, setActive] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
@@ -22,7 +37,7 @@ export function TwoFactorDialog({ open, onOpenChange, onVerified }: { open: bool
     setQr(null); setCode(""); setMsg("");
     supabase.auth.mfa.listFactors().then(({ data }) => {
       const f = data?.totp?.[0];
-      setActive(!!f); setFactorId(f?.id ?? null);
+      setActive(!!f); setFactorId(f?.id ?? null); onStatus?.(!!f);
     });
   }, [open]);
 
@@ -42,7 +57,7 @@ export function TwoFactorDialog({ open, onOpenChange, onVerified }: { open: bool
     const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code });
     setBusy(false);
     if (error) return setMsg("That code didn't work. Check the app and try again.");
-    setActive(true); setQr(null); setMsg("Two-step sign-in is on.");
+    setActive(true); setQr(null); setMsg("Two-step sign-in is on."); onStatus?.(true);
     onVerified?.();
   };
 
@@ -52,16 +67,11 @@ export function TwoFactorDialog({ open, onOpenChange, onVerified }: { open: bool
     const { error } = await supabase.auth.mfa.unenroll({ factorId });
     setBusy(false);
     if (error) return setMsg("To turn this off, sign in with your code first.");
-    setActive(false); setFactorId(null); setMsg("Two-step sign-in is off.");
+    setActive(false); setFactorId(null); setMsg("Two-step sign-in is off."); onStatus?.(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glass max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><ShieldCheck className="size-5 text-primary" /> Two-step sign-in</DialogTitle>
-          <DialogDescription>Use an authenticator app (Microsoft or Google Authenticator) for a 6-digit code at sign-in.</DialogDescription>
-        </DialogHeader>
+    <div className="space-y-3">
         {qr ? (
           <div className="space-y-3">
             <p className="text-sm">Scan this with your authenticator app, then type the code it shows.</p>
@@ -76,9 +86,7 @@ export function TwoFactorDialog({ open, onOpenChange, onVerified }: { open: bool
           <Button className="w-full" disabled={busy} onClick={start}>Set up authenticator app</Button>
         )}
         {msg && <p className="text-sm text-muted-foreground">{msg}</p>}
-        <p className="text-xs text-muted-foreground">Text-message codes and passkeys are coming next.</p>
-      </DialogContent>
-    </Dialog>
+    </div>
   );
 }
 
