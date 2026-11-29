@@ -1,5 +1,6 @@
 import { Cloud, Apple, Images, Sparkles, ShieldCheck, Zap, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 
 export type SourceId = "onedrive" | "icloud" | "google";
 
@@ -9,7 +10,7 @@ const SOURCES: { id: SourceId; name: string; icon: typeof Cloud; blurb: string; 
   { id: "google", name: "Google Photos", icon: Images, blurb: "Google only lets apps see photos you pick by hand, and never lets them delete.", status: "limited" },
 ];
 
-export function ConnectScreen({ onPick, onDemo, connected }: { onPick: (id: SourceId) => void; onDemo: () => void; connected: SourceId[] }) {
+export function ConnectScreen({ onPick, onDemo, connected, onSignInLovable, accountEmail }: { onPick: (id: SourceId) => void; onDemo: () => void; connected: SourceId[]; onSignInLovable: () => void; accountEmail: string | null }) {
   return (
     <div className="mx-auto max-w-5xl px-6 pb-20 pt-16">
       <div className="animate-rise text-center">
@@ -62,6 +63,24 @@ export function ConnectScreen({ onPick, onDemo, connected }: { onPick: (id: Sour
         <div className="flex flex-wrap justify-center gap-6 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5"><Zap className="size-3.5 text-primary" />Scans on your PC, so it's fast</span>
           <span className="inline-flex items-center gap-1.5"><ShieldCheck className="size-3.5 text-keep" />Nothing is deleted without your OK</span>
+        </div>
+
+        <div className="flex w-full max-w-sm flex-col items-center gap-2 border-t border-border/60 pt-6">
+          {accountEmail ? (
+            <p className="text-sm text-muted-foreground">
+              Signed in as <span className="font-medium text-foreground">{accountEmail}</span>
+            </p>
+          ) : (
+            <>
+              <Button type="button" variant="outline" size="lg" onClick={onSignInLovable}>
+                <LovableMark />
+                Continue with Lovable
+              </Button>
+              <p className="max-w-xs text-center text-xs text-muted-foreground">
+                Use your Lovable account for Cloud Breeze. OneDrive still asks you to confirm Microsoft.
+              </p>
+            </>
+          )}
         </div>
       </div>
     </div>

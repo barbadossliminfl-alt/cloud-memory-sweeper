@@ -58,6 +58,8 @@ const connectOneDriveWithPopup = createClientOnlyFn(async () => {
 function Index() {
   const [step, setStep] = useLibraryWindowState<Step>("step", "connect");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The app account email, kept in step with the sign-in session (Lovable or Microsoft).
+  const [account, setAccount] = useState<string | null>(null);
   const [connected, setConnected] = useLibraryWindowState<SourceId[]>("connected", []);
   const [root, setRoot] = useLibraryWindowState<TreeNode | null>("root", null);
   const [source, setSource] = useLibraryWindowState<SourceId>("source", "icloud");
@@ -83,6 +85,13 @@ function Index() {
     const onFs = () => setFull(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onFs);
     return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => { if (active) setAccount(data.session?.user.email ?? null); });
+    const sub = supabase.auth.onAuthStateChange((_event, session) => { if (active) setAccount(session?.user.email ?? null); });
+    return () => { active = false; sub.data.subscription.unsubscribe(); };
   }, []);
 
   const closeWindow = () => {
@@ -181,6 +190,18 @@ function Index() {
     sessionStorage.removeItem("od-continue");
     const st = await refreshOd();
     if (st?.connected) await openOneDrive(); else setNeedAllow(true);
+  };
+
+  const signInLovable = async () => {
+    try {
+      const result = await lovable.auth.signInWithOAuth("lovable", { redirect_uri: window.location.origin });
+      if (result.error) { toast.error("Lovable sign-in was cancelled."); return; }
+      if (result.redirected) return;
+      await refreshOd();
+      toast.success("Signed in with Lovable.");
+    } catch (e) {
+      toast.error((e as Error).message || "Lovable sign-in failed.");
+    }
   };
 
   const onProgress = (done: number, total: number, current: string) =>
@@ -495,7 +516,7 @@ function Index() {
           </div>
         </div>
       )}
-      {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} />}
+      {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} onSignInLovable={signInLovable} accountEmail={account} />}
       {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} browseLibrary={browse} ops={source === "onedrive" ? odOps : undefined} smartTools={source === "onedrive" ? smartTools : undefined} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
       {step === "scanning" && <ScanScreen {...progress} onCancel={scanRunning ? cancelScan : undefined} cancelling={cancelling} title={progress.current.startsWith("Found") || progress.current.startsWith("Opening") ? "Opening your OneDrive…" : undefined} />}
       {step === "review" && <ReviewScreen groups={groups} trashName={trashName} onConfirm={doDelete} onRestart={restart} />}
