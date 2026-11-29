@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { graph, graphJson } from "./onedrive.server";
 import { AUDIO_EXTENSION } from "./media-library";
+import { assertPinResetAllowed, isValidPrivatePin } from "./private-vault";
 
 export interface OdItem {
   id: string;
@@ -252,7 +253,6 @@ export const restoreOneDriveItems = createServerFn({ method: "POST" })
 // ---------- PIN-protected private folders ----------
 const VAULT_FILE = ".cb-vault.json";
 const MAX_PIN_TRIES = 5;
-const PIN = /^\d{6}$/;
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b)));
 async function pinHash(pin: string, salt: Uint8Array<ArrayBuffer>) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
@@ -266,7 +266,7 @@ export const createPrivateFolder = createServerFn({ method: "POST" })
     const name = typeof d?.name === "string" ? d.name.trim() : "";
     if (typeof d?.parentId !== "string" || !ID.test(d.parentId)) throw new Error("Invalid folder");
     if (!name || name.length > 200 || /["*:<>?/\\|]/.test(name) || /[. ]$/.test(name)) throw new Error("That folder name isn't allowed.");
-    if (typeof d.pin !== "string" || !PIN.test(d.pin)) throw new Error("The PIN must be exactly 6 digits.");
+    if (typeof d.pin !== "string" || !isValidPrivatePin(d.pin)) throw new Error("The PIN must be exactly 6 digits.");
     return { parentId: d.parentId, name, pin: d.pin };
   })
   .handler(async ({ data, context }) => {
@@ -301,7 +301,7 @@ export const listPrivateFolders = createServerFn({ method: "POST" })
 export const unlockPrivateFolder = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { folderId: string; pin: string }) => {
-    if (typeof d?.folderId !== "string" || !ID.test(d.folderId) || typeof d.pin !== "string" || !PIN.test(d.pin)) throw new Error("Enter your 6-digit PIN.");
+    if (typeof d?.folderId !== "string" || !ID.test(d.folderId) || typeof d.pin !== "string" || !isValidPrivatePin(d.pin)) throw new Error("Enter your 6-digit PIN.");
     return d;
   })
   .handler(async ({ data, context }) => {
@@ -327,4 +327,29 @@ export const unlockPrivateFolder = createServerFn({ method: "POST" })
       if (!put.ok) { console.error(`Vault attempt update failed [${put.status}]`); if (!ok) throw new Error("Couldn't check the PIN. Try again."); }
     }
     return { ok, triesLeft: ok ? MAX_PIN_TRIES : Math.max(0, MAX_PIN_TRIES - fails) };
+  });
+
+/** Replaces a private-folder PIN only in an AAL2 session; no email or old-PIN recovery is involved. */
+export const resetPrivateFolderPin = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { folderId: string; pin: string }) => {
+    if (typeof d?.folderId !== "string" || !ID.test(d.folderId)) throw new Error("Invalid folder");
+    if (!isValidPrivatePin(d.pin)) throw new Error("The PIN must be exactly 6 digits.");
+    return d;
+  })
+  .handler(async ({ data, context }) => {
+    // The UI challenge is only a convenience: the signed session itself must carry AAL2.
+    assertPinResetAllowed(context.claims);
+    const path = `/me/drive/items/${encodeURIComponent(data.folderId)}:/${VAULT_FILE}:/content`;
+    const res = await graph(context.userId, path);
+    if (!res.ok) { console.error(`Vault read for PIN reset failed [${res.status}]`); throw new Error("This folder isn't PIN-protected."); }
+    const current = (await res.json()) as { v?: number; salt?: string; hash?: string };
+    if (!current.salt || !current.hash) throw new Error("This folder isn't PIN-protected.");
+
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    // A reset also clears wrong-PIN attempts and any active lockout.
+    const body = JSON.stringify({ v: current.v ?? 1, salt: b64(salt), hash: await pinHash(data.pin, salt) });
+    const put = await graph(context.userId, path, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+    if (!put.ok) { console.error(`Vault PIN reset failed [${put.status}]`); throw new Error("Couldn't reset the PIN. Please try again."); }
+    return { ok: true };
   });

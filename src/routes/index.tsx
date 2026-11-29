@@ -25,7 +25,7 @@ import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
 import { removeFromTree, addFolderToTree, removeFolderFromTree, placeItemsInTree, moveFolderInTree } from "@/lib/dedupe/onedrive-tree";
-import { createPrivateFolder, listPrivateFolders, unlockPrivateFolder, createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems, renameOneDriveItems, restoreOneDriveItems } from "@/lib/onedrive.functions";
+import { createPrivateFolder, listPrivateFolders, unlockPrivateFolder, resetPrivateFolderPin, createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems, renameOneDriveItems, restoreOneDriveItems } from "@/lib/onedrive.functions";
 import { updateItemsInTree } from "@/lib/dedupe/onedrive-tree";
 import type { SmartToolActions } from "@/components/app/SmartTools";
 import { placedItems } from "@/lib/smart-tools";
@@ -313,6 +313,7 @@ function Index() {
       await updateOdTree((t) => addFolderToTree(t, (parent as OdFolder).id, { ...f, private: true }));
     },
     unlock: async (folder, pin) => (await unlockPrivateFolder({ data: { folderId: (folder as OdFolder).id, pin } })).ok,
+    resetPin: async (folder, pin) => { await resetPrivateFolderPin({ data: { folderId: (folder as OdFolder).id, pin } }); },
     trashName: "the OneDrive Recycle Bin",
     createFolder: async (parent, name) => {
       const f = await createOneDriveFolder({ data: { parentId: (parent as OdFolder).id, name } });

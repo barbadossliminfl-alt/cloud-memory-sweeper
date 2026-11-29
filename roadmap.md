@@ -26,4 +26,4 @@
 - [x] 2FA: authenticator app (TOTP) in Settings, with a code prompt at sign-in (typecheck clean; not exercised live)
 - [ ] 2FA: SMS codes — waiting on a text-messaging provider (e.g. Twilio)
 - [ ] 2FA: passkeys (Windows Hello)
-- [ ] Forgot private-folder PIN: pass 2FA → enter email → get a reset link → set a new 6-digit PIN — waiting on an email sender domain
+- [x] Forgot private-folder PIN: no email or domain; Reset PIN → fresh authenticator-app 2FA → set a new 6-digit PIN, with AAL2 enforced by the server; 100 tests passed and typecheck clean

@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 const clean = (v: string) => v.replace(/\D/g, "").slice(0, 6);
 
 /** Settings dialog: add or remove an authenticator app. */
-export function TwoFactorDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function TwoFactorDialog({ open, onOpenChange, onVerified }: { open: boolean; onOpenChange: (o: boolean) => void; onVerified?: (() => void) | undefined }) {
   const [factorId, setFactorId] = useState<string | null>(null);
   const [active, setActive] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
@@ -43,6 +43,7 @@ export function TwoFactorDialog({ open, onOpenChange }: { open: boolean; onOpenC
     setBusy(false);
     if (error) return setMsg("That code didn't work. Check the app and try again.");
     setActive(true); setQr(null); setMsg("Two-step sign-in is on.");
+    onVerified?.();
   };
 
   const remove = async () => {

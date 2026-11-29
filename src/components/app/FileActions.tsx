@@ -98,7 +98,7 @@ export function NewPrivateFolderDialog({ open, onOpenChange, onCreate }: { open:
           <Input aria-label="6-digit PIN" placeholder="Create a 6-digit PIN" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPin(digits(e.target.value))} />
           <Input aria-label="Confirm PIN" placeholder="Enter the PIN again" type="password" inputMode="numeric" autoComplete="new-password" value={pin2} onChange={(e) => setPin2(digits(e.target.value))} />
           {pin2.length === 6 && pin !== pin2 && <p className="text-sm text-destructive">The PINs don't match.</p>}
-          <p className="text-xs text-muted-foreground">You'll need this PIN to open the folder in Cloud Breeze. It can't be recovered if you forget it.</p>
+          <p className="text-xs text-muted-foreground">You'll need this PIN to open the folder in Cloud Breeze. If you forget it, you can reset it with two-step sign-in.</p>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={busy || !valid}>Create</Button>
@@ -110,7 +110,7 @@ export function NewPrivateFolderDialog({ open, onOpenChange, onCreate }: { open:
 }
 
 /** Asks for the 6-digit PIN of a private folder. */
-export function UnlockDialog({ folder, onOpenChange, onUnlock }: { folder: string | null; onOpenChange: (o: boolean) => void; onUnlock: (pin: string) => Promise<boolean> }) {
+export function UnlockDialog({ folder, onOpenChange, onUnlock, onResetPin }: { folder: string | null; onOpenChange: (o: boolean) => void; onUnlock: (pin: string) => Promise<boolean>; onResetPin?: (() => void) | undefined }) {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState("");
@@ -122,6 +122,7 @@ export function UnlockDialog({ folder, onOpenChange, onUnlock }: { folder: strin
           <Input autoFocus aria-label="PIN" placeholder="6-digit PIN" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => { setWrong(""); setPin(e.target.value.replace(/\D/g, "").slice(0, 6)); }} />
           {wrong && <p role="alert" className="text-sm text-destructive">{wrong}</p>}
           <DialogFooter>
+            {onResetPin && <Button type="button" variant="link" className="mr-auto px-0" onClick={onResetPin}>Forgot PIN? Reset it</Button>}
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={busy || pin.length !== 6}>Unlock</Button>
           </DialogFooter>

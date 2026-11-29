@@ -3,6 +3,7 @@ import { Lock, LockOpen, MoreHorizontal, RefreshCw } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { NewFolderDialog, ConfirmTrash, NewPrivateFolderDialog, UnlockDialog } from "./FileActions";
+import { ResetPinDialog } from "./ResetPinDialog";
 import { toast } from "sonner";
 
 /** Cloud file operations the folder tree can perform; the owner updates the tree after each. */
@@ -19,6 +20,7 @@ export interface TreeFileOps<T> {
   isPrivate?: (folder: T) => boolean;
   createPrivateFolder?: (parent: T, name: string, pin: string) => Promise<void>;
   unlock?: (folder: T, pin: string) => Promise<boolean>;
+  resetPin?: (folder: T, pin: string) => Promise<void>;
 }
 import { MediaBrowser, type BrowseItem } from "./MediaBrowser";
 import { SmartTools, type SmartToolActions } from "./SmartTools";
@@ -41,6 +43,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
   const [unlocked, setUnlocked] = useState<Set<string>>(() => new Set());
   const [privateIn, setPrivateIn] = useState<T | null>(null);
   const [unlocking, setUnlocking] = useState<T | null>(null);
+  const [resetting, setResetting] = useState<T | null>(null);
   const isPriv = (n: TreeNode) => !!ops?.isPrivate?.(n as T);
   const locked = (n: TreeNode) => isPriv(n) && !unlocked.has(n.path);
   const lockedPaths = all.filter(locked).map((n) => n.path);
@@ -223,10 +226,14 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
       </div>}
       {ops && <>
         {ops.createPrivateFolder && <NewPrivateFolderDialog open={!!privateIn} onOpenChange={(o) => !o && setPrivateIn(null)} onCreate={async (name, pin) => { const p = privateIn; if (p) { await attempt(() => ops.createPrivateFolder!(p, name, pin), `Created private folder ${name}`); setOpen((o) => new Set([...o, p.path])); } }} />}
-        {ops.unlock && <UnlockDialog folder={unlocking?.name ?? null} onOpenChange={(o) => !o && setUnlocking(null)} onUnlock={async (pin) => {
+        {ops.unlock && <UnlockDialog folder={unlocking?.name ?? null} onOpenChange={(o) => !o && setUnlocking(null)} onResetPin={ops.resetPin ? () => { const f = unlocking; setUnlocking(null); setResetting(f); } : undefined} onUnlock={async (pin) => {
           const f = unlocking; if (!f) return false;
           try { const ok = await ops.unlock!(f, pin); if (ok) { setUnlocked((u) => new Set([...u, f.path])); toast.success(`${f.name} unlocked`); } return ok; }
           catch (e) { toast.error((e as Error).message || "Couldn't check the PIN."); return false; }
+        }} />}
+        {ops.resetPin && <ResetPinDialog folder={resetting?.name ?? null} onOpenChange={(o) => !o && setResetting(null)} onReset={async (pin) => {
+          const f = resetting; if (!f) return;
+          await attempt(() => ops.resetPin!(f, pin), `PIN reset for ${f.name}`);
         }} />}
         <NewFolderDialog open={!!newIn} onOpenChange={(o) => !o && setNewIn(null)} onCreate={async (name) => { if (newIn) { await attempt(() => ops.createFolder(newIn, name), `Created ${name}`); setOpen((o) => new Set([...o, newIn.path])); } }} />
         <ConfirmTrash open={!!trashFolder} onOpenChange={(o) => !o && setTrashFolder(null)} what={`"${trashFolder?.name ?? ""}" and everything in it`} trashName={ops.trashName}
