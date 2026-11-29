@@ -23,3 +23,7 @@
 - [ ] Google Photos — blocked by Google: no full-library access or deletion for outside apps
 - [x] Folder tree file management: new folder, cut/copy/paste, delete, checkboxes on files
 - [x] Find why file previews (thumbnails) aren't showing
+- [x] 2FA: authenticator app (TOTP) in Settings, with a code prompt at sign-in (typecheck clean; not exercised live)
+- [ ] 2FA: SMS codes — waiting on a text-messaging provider (e.g. Twilio)
+- [ ] 2FA: passkeys (Windows Hello)
+- [ ] Forgot private-folder PIN: pass 2FA → enter email → get a reset link → set a new 6-digit PIN — waiting on an email sender domain

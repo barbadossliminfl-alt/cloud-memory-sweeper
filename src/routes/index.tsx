@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, Settings, ExternalLink, LogOut, Minus, Square, X } from "lucide-react";
+import { CheckCircle2, Copy, Settings, ExternalLink, LogOut, Minus, ShieldCheck, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,6 +17,7 @@ import { ScanScreen } from "@/components/app/ScanScreen";
 import { ReviewScreen } from "@/components/app/ReviewScreen";
 import { fmtBytes } from "@/components/app/format";
 import { ThemeMenuItems } from "@/components/app/ThemeToggle";
+import { TwoFactorDialog, TwoFactorGate } from "@/components/app/TwoFactor";
 import { groupDuplicates } from "@/lib/dedupe/engine";
 import { buildDemoLibrary, pickFolder, scanFolders, supportsFolderAccess, type FolderNode } from "@/lib/dedupe/sources";
 import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
@@ -63,6 +64,7 @@ const connectOneDriveWithPopup = createClientOnlyFn(async () => {
 
 function Index() {
   const [step, setStep] = useLibraryWindowState<Step>("step", "connect");
+  const [twoFactorOpen, setTwoFactorOpen] = useState(false);
   const [connected, setConnected] = useLibraryWindowState<SourceId[]>("connected", []);
   const [root, setRoot] = useLibraryWindowState<TreeNode | null>("root", null);
   const [source, setSource] = useLibraryWindowState<SourceId>("source", "icloud");
@@ -490,6 +492,9 @@ function Index() {
             <DropdownMenuItem onClick={() => window.open("https://account.microsoft.com", "_blank", "noopener,noreferrer")}>
               <ExternalLink className="size-4" /> View your Microsoft account
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTwoFactorOpen(true)}>
+              <ShieldCheck className="size-4" /> Two-step sign-in
+            </DropdownMenuItem>
             <ThemeMenuItems />
             {(connected.includes("onedrive") || od?.signedIn) && (
               <>
@@ -502,6 +507,8 @@ function Index() {
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      <TwoFactorDialog open={twoFactorOpen} onOpenChange={setTwoFactorOpen} />
+      <TwoFactorGate />
 
       {needAllow && step === "connect" && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 p-6 backdrop-blur-sm">
