@@ -113,14 +113,14 @@ export function NewPrivateFolderDialog({ open, onOpenChange, onCreate }: { open:
 export function UnlockDialog({ folder, onOpenChange, onUnlock }: { folder: string | null; onOpenChange: (o: boolean) => void; onUnlock: (pin: string) => Promise<boolean> }) {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
-  const [wrong, setWrong] = useState(false);
+  const [wrong, setWrong] = useState("");
   return (
-    <Dialog open={!!folder} onOpenChange={(o) => { if (!o) { setPin(""); setWrong(false); } onOpenChange(o); }}>
+    <Dialog open={!!folder} onOpenChange={(o) => { if (!o) { setPin(""); setWrong(""); } onOpenChange(o); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Unlock "{folder}"</DialogTitle></DialogHeader>
-        <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if (pin.length !== 6) return; setBusy(true); try { const ok = await onUnlock(pin); if (ok) { setPin(""); setWrong(false); onOpenChange(false); } else { setWrong(true); setPin(""); } } finally { setBusy(false); } }}>
-          <Input autoFocus aria-label="PIN" placeholder="6-digit PIN" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => { setWrong(false); setPin(e.target.value.replace(/\D/g, "").slice(0, 6)); }} />
-          {wrong && <p className="text-sm text-destructive">Wrong PIN. Try again.</p>}
+        <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); if (pin.length !== 6) return; setBusy(true); try { const ok = await onUnlock(pin); if (ok) { setPin(""); setWrong(""); onOpenChange(false); } else { setWrong("Wrong PIN. Try again."); setPin(""); } } catch (err) { setWrong(err instanceof Error ? err.message : "Couldn't check the PIN."); setPin(""); } finally { setBusy(false); } }}>
+          <Input autoFocus aria-label="PIN" placeholder="6-digit PIN" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={(e) => { setWrong(""); setPin(e.target.value.replace(/\D/g, "").slice(0, 6)); }} />
+          {wrong && <p role="alert" className="text-sm text-destructive">{wrong}</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={busy || pin.length !== 6}>Unlock</Button>

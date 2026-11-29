@@ -251,6 +251,7 @@ export const restoreOneDriveItems = createServerFn({ method: "POST" })
 
 // ---------- PIN-protected private folders ----------
 const VAULT_FILE = ".cb-vault.json";
+const MAX_PIN_TRIES = 5;
 const PIN = /^\d{6}$/;
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b)));
 async function pinHash(pin: string, salt: Uint8Array<ArrayBuffer>) {
@@ -306,10 +307,24 @@ export const unlockPrivateFolder = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(data.folderId)}:/${VAULT_FILE}:/content`);
     if (!res.ok) { console.error(`Vault read failed [${res.status}]: ${await res.text()}`); throw new Error(`Couldn't check the PIN [${res.status}]`); }
-    const v = (await res.json()) as { salt: string; hash: string };
+    const v = (await res.json()) as { v?: number; salt: string; hash: string; fails?: number; lockedUntil?: number };
+    const now = Date.now();
+    if (v.lockedUntil && v.lockedUntil > now) {
+      const mins = Math.ceil((v.lockedUntil - now) / 60000);
+      throw new Error(`Too many wrong PINs. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
+    }
     const salt = Uint8Array.from(atob(v.salt), (c) => c.charCodeAt(0));
     const h = await pinHash(data.pin, salt);
     let diff = h.length ^ v.hash.length;
     for (let i = 0; i < Math.min(h.length, v.hash.length); i++) diff |= h.charCodeAt(i) ^ v.hash.charCodeAt(i);
-    return { ok: diff === 0 };
+    const ok = diff === 0;
+    // Lockout after repeated wrong PINs: 5 tries, then 1, 2, 4… minutes up to 1 hour. Stored with the PIN hash so it holds across devices.
+    const fails = ok ? 0 : (v.fails ?? 0) + 1;
+    if (ok ? (v.fails || v.lockedUntil) : true) {
+      const lockedUntil = !ok && fails >= MAX_PIN_TRIES ? now + Math.min(60, 2 ** (fails - MAX_PIN_TRIES)) * 60000 : undefined;
+      const body = JSON.stringify({ v: v.v ?? 1, salt: v.salt, hash: v.hash, ...(fails ? { fails } : {}), ...(lockedUntil ? { lockedUntil } : {}) });
+      const put = await graph(context.userId, `/me/drive/items/${encodeURIComponent(data.folderId)}:/${VAULT_FILE}:/content`, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+      if (!put.ok) { console.error(`Vault attempt update failed [${put.status}]`); if (!ok) throw new Error("Couldn't check the PIN. Try again."); }
+    }
+    return { ok, triesLeft: ok ? MAX_PIN_TRIES : Math.max(0, MAX_PIN_TRIES - fails) };
   });
