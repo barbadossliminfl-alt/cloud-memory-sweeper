@@ -98,7 +98,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
       {failed && <p role="alert" className="mt-6 text-destructive">Couldn't open these files. Return to folders and try again.</p>}
       {items && !filtered.length && !failed && <p className="mt-12 text-center text-muted-foreground">No {kind === "all" ? "media" : kind === "audio" ? "music" : kind === "video" ? "video" : "image"} files found.</p>}
       {!items ? <Loader2 className="mx-auto mt-16 size-8 animate-spin text-primary" /> : sections.map((section) => (
-        <section key={section.key} className="mt-8">
+        <section key={section.key} className="glass mt-6 rounded-xl p-4 sm:p-5">
         {library && <h3 className="mb-3 flex items-baseline gap-3"><span className="text-xl font-semibold">{section.year}</span><span className="text-sm text-muted-foreground">{section.month}</span></h3>}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
           {section.items.map((it) => (

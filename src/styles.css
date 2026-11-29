@@ -40,9 +40,9 @@
 :root {
   --radius: 0.5rem;
   /* Windows 11 Fluent 2 — light (Mica base #f3f3f3, layer #fbfbfb, accent #0067c0) */
-  --background: oklch(0.966 0 0);
+  --background: oklch(0.945 0.002 250);
   --foreground: oklch(0.2 0 0);
-  --card: oklch(0.988 0 0);
+  --card: oklch(1 0 0);
   --card-foreground: oklch(0.2 0 0);
   --popover: oklch(0.985 0.002 250);
   --popover-foreground: oklch(0.2 0 0);
@@ -65,7 +65,7 @@
     radial-gradient(60% 50% at 100% 0%, oklch(0.93 0.03 300 / 30%), transparent 70%);
   --gradient-primary: linear-gradient(180deg, oklch(0.55 0.15 252), oklch(0.49 0.15 252));
   --shadow-glow: 0 2px 4px oklch(0 0 0 / 8%), 0 0 0 1px oklch(0 0 0 / 4%);
-  --shadow-card: 0 2px 4px oklch(0 0 0 / 4%), 0 0 0 0.5px oklch(0 0 0 / 6%);
+  --shadow-card: 0 2px 6px oklch(0 0 0 / 7%), 0 0 0 0.5px oklch(0 0 0 / 8%);
   --shadow-flyout: 0 8px 16px oklch(0 0 0 / 14%), 0 0 0 1px oklch(0 0 0 / 6%);
   --stroke-top: oklch(1 0 0 / 70%);
   --fluent-ease: cubic-bezier(0, 0, 0, 1);
@@ -73,9 +73,9 @@
 
 .dark {
   /* Windows 11 Fluent 2 — dark (Mica base #202020, layer #2b2b2b, accent #60cdff) */
-  --background: oklch(0.235 0 0);
+  --background: oklch(0.205 0 0);
   --foreground: oklch(1 0 0);
-  --card: oklch(0.29 0 0);
+  --card: oklch(0.3 0.003 250);
   --card-foreground: oklch(1 0 0);
   --popover: oklch(0.27 0.003 250);
   --popover-foreground: oklch(1 0 0);
@@ -126,12 +126,12 @@
 
 @utility glass {
   /* Fluent layer: Mica-tinted card with top light stroke */
-  background: color-mix(in oklab, var(--card) 78%, transparent);
+  background: color-mix(in oklab, var(--card) 92%, transparent);
   backdrop-filter: blur(30px) saturate(150%);
   box-shadow: inset 0 1px 0 var(--stroke-top), var(--shadow-card);
   border: 1px solid var(--border);
 }
-.dark .glass { background: color-mix(in oklab, var(--card) 70%, transparent); }
+.dark .glass { background: color-mix(in oklab, var(--card) 88%, transparent); border-color: oklch(1 0 0 / 10%); }
 @utility acrylic {
   background: color-mix(in oklab, var(--popover) 82%, transparent);
   backdrop-filter: blur(30px) saturate(150%);

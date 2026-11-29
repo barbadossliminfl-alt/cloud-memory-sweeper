@@ -10,7 +10,7 @@ export function ScanScreen({ done, total, current, title, onCancel, cancelling }
   const R = 92, C = 2 * Math.PI * R;
   return (
     <div className="grid min-h-[80vh] animate-rise place-items-center px-6">
-      <div className="text-center">
+      <div className="glass rounded-2xl px-10 py-10 text-center">
         <div className="relative mx-auto size-56">
           <div className="absolute inset-6 rounded-full bg-primary/20 animate-pulse-ring" />
           <svg viewBox="0 0 200 200" className={loading ? "relative size-56 animate-spin [animation-duration:1.6s]" : "relative size-56 -rotate-90"}>

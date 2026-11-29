@@ -128,7 +128,7 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
         ))}
       </div>
 
-      <nav aria-label="Review years" className="mt-6 flex flex-wrap items-center justify-between gap-3 border-y py-3">
+      <nav aria-label="Review years" className="glass mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl px-3 py-2">
         <Button variant="outline" disabled={safePage === 0 || busy} onClick={() => { setPage(safePage - 1); window.scrollTo(0, 0); }}><ChevronLeft />Newer</Button>
         <span className="text-sm tabular-nums">{label} · {safePage + 1} / {pages.length}</span>
         <Button variant="outline" disabled={safePage === pages.length - 1 || busy} onClick={() => { setPage(safePage + 1); window.scrollTo(0, 0); }}>Older<ChevronRight /></Button>
@@ -139,7 +139,7 @@ export function ReviewScreen({ groups, trashName, onConfirm, onRestart }: {
         {visibleGroups.map((g, gi) => {
           const allMarked = g.items.every((i) => marked.has(i.id));
           return (
-            <section key={g.id} className="border-b pb-6">
+            <section key={g.id} className="glass rounded-xl p-4 sm:p-5">
               {(gi === 0 || new Date(groupDate(g)).getUTCMonth() !== new Date(groupDate(visibleGroups[gi - 1] ?? g)).getUTCMonth()) && <h3 className="mb-4 text-xl font-semibold">{groupDate(g) ? new Date(groupDate(g)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : "Undated"}</h3>}
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm">

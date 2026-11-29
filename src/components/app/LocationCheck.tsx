@@ -64,7 +64,7 @@ export function LocationCheck() {
   }
   const verdict = result?.verdict;
   const Icon = verdict === "likely_mismatch" ? AlertTriangle : verdict === "consistent" ? CheckCircle2 : HelpCircle;
-  return <div className="space-y-6">
+  return <div className="glass space-y-6 rounded-xl p-5 sm:p-6">
     <div className="grid gap-6 md:grid-cols-2">
       <div>
         <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label="Choose photo" disabled={busy || preparing} onChange={(e) => void choose(e.target.files?.[0])} />
