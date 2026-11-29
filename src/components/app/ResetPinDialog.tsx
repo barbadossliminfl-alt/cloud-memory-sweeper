@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { KeyRound, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,26 +12,30 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { TwoFactorDialog } from "./TwoFactor";
-import { isValidPrivatePin } from "@/lib/private-vault";
+import { isValidPrivatePin, normalizeRecoveryKey } from "@/lib/private-vault";
 
 const digits = (value: string) => value.replace(/\D/g, "").slice(0, 6);
-type Stage = "loading" | "verify" | "setup" | "pin" | "error";
+type Stage = "loading" | "verify" | "choose" | "setup" | "pin" | "key" | "error";
 
 /** Requires authenticator-app verification immediately before choosing a replacement PIN. */
 export function ResetPinDialog({
   folder,
   onOpenChange,
   onReset,
+  onResetWithKey,
 }: {
   folder: string | null;
   onOpenChange: (open: boolean) => void;
   onReset: (pin: string) => Promise<void>;
+  /** Fallback when the authenticator app is lost: the folder's one-time recovery key. */
+  onResetWithKey?: ((key: string, pin: string) => Promise<void>) | undefined;
 }) {
   const [stage, setStage] = useState<Stage>("loading");
   const [factorId, setFactorId] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [pin, setPin] = useState("");
   const [pin2, setPin2] = useState("");
+  const [rkey, setRkey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -43,6 +47,7 @@ export function ResetPinDialog({
     setCode("");
     setPin("");
     setPin2("");
+    setRkey("");
     setError("");
     void (async () => {
       // Resetting a PIN always asks for a fresh code, even when sign-in already reached AAL2.
@@ -55,7 +60,7 @@ export function ResetPinDialog({
       }
       const factor = factors?.totp?.[0];
       if (!factor) {
-        setStage("setup");
+        setStage(onResetWithKey ? "choose" : "setup");
         return;
       }
       setFactorId(factor.id);
@@ -72,6 +77,7 @@ export function ResetPinDialog({
       setCode("");
       setPin("");
       setPin2("");
+      setRkey("");
       setError("");
     }
     onOpenChange(open);
@@ -113,10 +119,12 @@ export function ResetPinDialog({
 
   const submit = async () => {
     if (!isValidPrivatePin(pin) || pin !== pin2) return;
+    if (stage === "key" && (!onResetWithKey || !normalizeRecoveryKey(rkey))) return;
     setBusy(true);
     setError("");
     try {
-      await onReset(pin);
+      if (stage === "key") await onResetWithKey!(rkey, pin);
+      else await onReset(pin);
       close(false);
     } catch (reason) {
       setError(
@@ -133,14 +141,19 @@ export function ResetPinDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {stage === "verify" && <ShieldCheck className="size-5 text-primary" />}
-            {stage === "pin" ? `Reset PIN for "${folder ?? ""}"` : "Reset private-folder PIN"}
+            {stage === "key" && <KeyRound className="size-5 text-primary" />}
+            {stage === "pin" || stage === "key" ? `Reset PIN for "${folder ?? ""}"` : "Reset private-folder PIN"}
           </DialogTitle>
           <DialogDescription>
             {stage === "verify"
               ? "Enter the 6-digit code from your authenticator app before choosing a new PIN."
               : stage === "pin"
                 ? "Two-step verification is complete. Choose a new 6-digit PIN."
-                : "Confirm it's you before resetting this PIN."}
+                : stage === "key"
+                  ? "Enter the recovery key you saved for this folder, then choose a new 6-digit PIN."
+                  : stage === "choose"
+                    ? "Two-step sign-in isn't set up. Set it up now, or use this folder's recovery key."
+                    : "Confirm it's you before resetting this PIN."}
           </DialogDescription>
         </DialogHeader>
 
@@ -167,6 +180,11 @@ export function ResetPinDialog({
                 setCode(digits(event.target.value));
               }}
             />
+            {onResetWithKey && (
+              <Button type="button" variant="link" className="h-auto px-0" onClick={() => { setError(""); setCode(""); setStage("key"); }}>
+                Lost your authenticator? Use recovery key
+              </Button>
+            )}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => close(false)}>
                 Cancel
@@ -177,7 +195,13 @@ export function ResetPinDialog({
             </DialogFooter>
           </form>
         )}
-        {stage === "pin" && (
+        {stage === "choose" && (
+          <div className="grid gap-2">
+            <Button onClick={() => setStage("setup")}><ShieldCheck className="size-4" /> Set up authenticator app</Button>
+            <Button variant="outline" onClick={() => setStage("key")}><KeyRound className="size-4" /> Use recovery key</Button>
+          </div>
+        )}
+        {(stage === "pin" || stage === "key") && (
           <form
             className="space-y-3"
             onSubmit={(event) => {
@@ -185,8 +209,23 @@ export function ResetPinDialog({
               void submit();
             }}
           >
+            {stage === "key" && (
+              <Input
+                autoFocus
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="CB-XXXX-XXXX-XXXX-XXXX"
+                aria-label="Recovery key"
+                className="font-mono uppercase"
+                value={rkey}
+                onChange={(event) => {
+                  setError("");
+                  setRkey(event.target.value.slice(0, 40));
+                }}
+              />
+            )}
             <Input
-              autoFocus
+              autoFocus={stage === "pin"}
               type="password"
               inputMode="numeric"
               autoComplete="new-password"
@@ -217,7 +256,7 @@ export function ResetPinDialog({
               <Button type="button" variant="ghost" onClick={() => close(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || !isValidPrivatePin(pin) || pin !== pin2}>
+              <Button type="submit" disabled={busy || !isValidPrivatePin(pin) || pin !== pin2 || (stage === "key" && !normalizeRecoveryKey(rkey))}>
                 {busy ? "Saving…" : "Reset PIN"}
               </Button>
             </DialogFooter>

@@ -1,8 +1,6 @@
 import { useState } from "react";
-import { Check, ExternalLink, KeyRound, LogOut, MessageSquareText, Moon, Palette, ShieldCheck, Smartphone, Sun, UserRound } from "lucide-react";
+import { Check, ExternalLink, KeyRound, LogOut, Moon, Palette, ShieldCheck, Smartphone, Sun, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AuthenticatorSetup } from "./TwoFactor";
@@ -35,7 +33,6 @@ function Section({ icon: Icon, title, desc, children }: { icon: typeof ShieldChe
 export function SettingsPanel({ open, onOpenChange, oneDriveSignedIn, onLogoutOneDrive }: Props) {
   const [tab, setTab] = useState("security");
   const [appOn, setAppOn] = useState<boolean | null>(null);
-  const [phone, setPhone] = useState("");
   const { dark, choose } = useTheme();
 
   return (
@@ -62,18 +59,8 @@ export function SettingsPanel({ open, onOpenChange, oneDriveSignedIn, onLogoutOn
               <AuthenticatorSetup active={open} onStatus={setAppOn} />
             </Section>
 
-            <Section icon={MessageSquareText} title="Text message (SMS)" desc="Get a 6-digit code by text message when you sign in.">
-              <div className="space-y-2">
-                <Label htmlFor="sms-phone">Mobile phone number</Label>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                  <Input id="sms-phone" type="tel" inputMode="tel" placeholder="+1 555 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} disabled />
-                  <Button disabled>Send code</Button>
-                </div>
-                <p className="text-xs text-muted-foreground">Text-message codes are coming soon.</p>
-              </div>
-            </Section>
 
-            <Section icon={KeyRound} title="Private folder PIN" desc="Forgot a private folder PIN? Open the locked folder and choose “Forgot PIN? Reset it” — you'll confirm with two-step sign-in, then set a new PIN." >
+            <Section icon={KeyRound} title="Private folder PIN" desc="Forgot a private folder PIN? Open the locked folder and choose “Forgot PIN? Reset it”. Confirm with your authenticator app — or, if you lost it, with the recovery key you saved when you made the folder." >
               <></>
             </Section>
           </TabsContent>

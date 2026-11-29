@@ -4,6 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { NewFolderDialog, ConfirmTrash, NewPrivateFolderDialog, UnlockDialog } from "./FileActions";
 import { ResetPinDialog } from "./ResetPinDialog";
+import { RecoveryKeyDialog } from "./RecoveryKeyDialog";
 import { toast } from "sonner";
 
 /** Cloud file operations the folder tree can perform; the owner updates the tree after each. */
@@ -18,9 +19,11 @@ export interface TreeFileOps<T> {
   pasteFolder?: (folder: T, dest: T, mode: "cut" | "copy") => Promise<void>;
   /** PIN-protected folders. */
   isPrivate?: (folder: T) => boolean;
-  createPrivateFolder?: (parent: T, name: string, pin: string) => Promise<void>;
+  /** Create/reset resolve to the folder's new one-time recovery key. */
+  createPrivateFolder?: (parent: T, name: string, pin: string) => Promise<string>;
   unlock?: (folder: T, pin: string) => Promise<boolean>;
-  resetPin?: (folder: T, pin: string) => Promise<void>;
+  resetPin?: (folder: T, pin: string) => Promise<string>;
+  resetPinWithKey?: (folder: T, key: string, pin: string) => Promise<string>;
 }
 import { MediaBrowser, type BrowseItem } from "./MediaBrowser";
 import { SmartTools, type SmartToolActions } from "./SmartTools";
@@ -62,6 +65,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
   const [clip, setClip] = useState<{ mode: "cut" | "copy"; ids: string[] } | null>(null);
   const [newIn, setNewIn] = useState<T | null>(null);
   const [trashFolder, setTrashFolder] = useState<T | null>(null);
+  const [recovery, setRecovery] = useState<{ folder: string; key: string } | null>(null);
   const [syncing, setSyncing] = useState(false);
   const sync = async () => {
     if (!ops?.refresh || syncing) return;
@@ -225,7 +229,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
         })() : <Row n={root} depth={0} />}
       </div>}
       {ops && <>
-        {ops.createPrivateFolder && <NewPrivateFolderDialog open={!!privateIn} onOpenChange={(o) => !o && setPrivateIn(null)} onCreate={async (name, pin) => { const p = privateIn; if (p) { await attempt(() => ops.createPrivateFolder!(p, name, pin), `Created private folder ${name}`); setOpen((o) => new Set([...o, p.path])); } }} />}
+        {ops.createPrivateFolder && <NewPrivateFolderDialog open={!!privateIn} onOpenChange={(o) => !o && setPrivateIn(null)} onCreate={async (name, pin) => { const p = privateIn; if (p) { await attempt(async () => { setRecovery({ folder: name, key: await ops.createPrivateFolder!(p, name, pin) }); }, `Created private folder ${name}`); setOpen((o) => new Set([...o, p.path])); } }} />}
         {ops.unlock && <UnlockDialog folder={unlocking?.name ?? null} onOpenChange={(o) => !o && setUnlocking(null)} onResetPin={ops.resetPin ? () => { const f = unlocking; setUnlocking(null); setResetting(f); } : undefined} onUnlock={async (pin) => {
           const f = unlocking; if (!f) return false;
           try { const ok = await ops.unlock!(f, pin); if (ok) { setUnlocked((u) => new Set([...u, f.path])); toast.success(`${f.name} unlocked`); } return ok; }
@@ -233,8 +237,12 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
         }} />}
         {ops.resetPin && <ResetPinDialog folder={resetting?.name ?? null} onOpenChange={(o) => !o && setResetting(null)} onReset={async (pin) => {
           const f = resetting; if (!f) return;
-          await attempt(() => ops.resetPin!(f, pin), `PIN reset for ${f.name}`);
-        }} />}
+          await attempt(async () => { setRecovery({ folder: f.name, key: await ops.resetPin!(f, pin) }); }, `PIN reset for ${f.name}`);
+        }} onResetWithKey={ops.resetPinWithKey ? async (key, pin) => {
+          const f = resetting; if (!f) return;
+          await attempt(async () => { setRecovery({ folder: f.name, key: await ops.resetPinWithKey!(f, key, pin) }); }, `PIN reset for ${f.name}`);
+        } : undefined} />}
+        <RecoveryKeyDialog value={recovery} onDone={() => setRecovery(null)} />
         <NewFolderDialog open={!!newIn} onOpenChange={(o) => !o && setNewIn(null)} onCreate={async (name) => { if (newIn) { await attempt(() => ops.createFolder(newIn, name), `Created ${name}`); setOpen((o) => new Set([...o, newIn.path])); } }} />
         <ConfirmTrash open={!!trashFolder} onOpenChange={(o) => !o && setTrashFolder(null)} what={`"${trashFolder?.name ?? ""}" and everything in it`} trashName={ops.trashName}
           onConfirm={() => { const f = trashFolder; if (f) void attempt(() => ops.deleteFolder(f), `Moved ${f.name} to ${ops.trashName}`).catch(() => {}); }} />

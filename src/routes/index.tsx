@@ -18,7 +18,7 @@ import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
 import { removeFromTree, addFolderToTree, removeFolderFromTree, placeItemsInTree, moveFolderInTree } from "@/lib/dedupe/onedrive-tree";
-import { createPrivateFolder, listPrivateFolders, unlockPrivateFolder, resetPrivateFolderPin, createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems, renameOneDriveItems, restoreOneDriveItems } from "@/lib/onedrive.functions";
+import { createPrivateFolder, listPrivateFolders, unlockPrivateFolder, resetPrivateFolderPin, resetPrivateFolderPinWithKey, createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems, renameOneDriveItems, restoreOneDriveItems } from "@/lib/onedrive.functions";
 import { updateItemsInTree } from "@/lib/dedupe/onedrive-tree";
 import type { SmartToolActions } from "@/components/app/SmartTools";
 import { placedItems } from "@/lib/smart-tools";
@@ -324,10 +324,12 @@ function Index() {
     createPrivateFolder: async (parent, name, pin) => {
       const f = await createPrivateFolder({ data: { parentId: (parent as OdFolder).id, name, pin } });
       setPrivateIds((s) => new Set([...s, f.id]));
-      await updateOdTree((t) => addFolderToTree(t, (parent as OdFolder).id, { ...f, private: true }));
+      await updateOdTree((t) => addFolderToTree(t, (parent as OdFolder).id, { id: f.id, name: f.name, private: true }));
+      return f.recoveryKey;
     },
     unlock: async (folder, pin) => (await unlockPrivateFolder({ data: { folderId: (folder as OdFolder).id, pin } })).ok,
-    resetPin: async (folder, pin) => { await resetPrivateFolderPin({ data: { folderId: (folder as OdFolder).id, pin } }); },
+    resetPin: async (folder, pin) => (await resetPrivateFolderPin({ data: { folderId: (folder as OdFolder).id, pin } })).recoveryKey,
+    resetPinWithKey: async (folder, key, pin) => (await resetPrivateFolderPinWithKey({ data: { folderId: (folder as OdFolder).id, key, pin } })).recoveryKey,
     trashName: "the OneDrive Recycle Bin",
     createFolder: async (parent, name) => {
       const f = await createOneDriveFolder({ data: { parentId: (parent as OdFolder).id, name } });

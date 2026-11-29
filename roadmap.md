@@ -24,6 +24,7 @@
 - [x] Folder tree file management: new folder, cut/copy/paste, delete, checkboxes on files
 - [x] Find why file previews (thumbnails) aren't showing
 - [x] 2FA: authenticator app (TOTP) in Settings, with a code prompt at sign-in (typecheck clean; not exercised live)
-- [ ] 2FA: SMS codes — waiting on a text-messaging provider (e.g. Twilio)
+- [x] 2FA: SMS dropped — user can't pay for Twilio; SMS section removed from Settings
 - [ ] 2FA: passkeys (Windows Hello)
 - [x] Forgot private-folder PIN: no email or domain; Reset PIN → fresh authenticator-app 2FA → set a new 6-digit PIN, with AAL2 enforced by the server; 100 tests passed and typecheck clean
+- [x] PIN safety net: one-time recovery key shown at folder creation and after every reset; works when the authenticator is lost; wrong keys share the PIN lockout (tests + typecheck pass; not tried on a live OneDrive folder)

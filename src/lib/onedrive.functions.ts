@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { graph, graphJson } from "./onedrive.server";
 import { AUDIO_EXTENSION } from "./media-library";
-import { assertPinResetAllowed, isValidPrivatePin } from "./private-vault";
+import { assertPinResetAllowed, formatRecoveryKey, isValidPrivatePin, normalizeRecoveryKey } from "./private-vault";
 
 export interface OdItem {
   id: string;
@@ -258,6 +258,34 @@ async function pinHash(pin: string, salt: Uint8Array<ArrayBuffer>) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
   return b64(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, key, 256));
 }
+const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+function sameHash(a: string, b: string) {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+type VaultFile = { v?: number; salt: string; hash: string; rsalt?: string; rhash?: string; fails?: number; lockedUntil?: number };
+/** New PIN hash plus a fresh one-time recovery key; only salted hashes are stored. */
+async function freshSecrets(pin: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const rsalt = crypto.getRandomValues(new Uint8Array(16));
+  const recoveryKey = formatRecoveryKey(crypto.getRandomValues(new Uint8Array(10)));
+  const fields = { salt: b64(salt), hash: await pinHash(pin, salt), rsalt: b64(rsalt), rhash: await pinHash(normalizeRecoveryKey(recoveryKey)!, rsalt) };
+  return { recoveryKey, fields };
+}
+function assertNotLocked(v: VaultFile, now: number) {
+  if (v.lockedUntil && v.lockedUntil > now) {
+    const mins = Math.ceil((v.lockedUntil - now) / 60000);
+    throw new Error(`Too many wrong tries. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
+  }
+}
+/** Same counter for wrong PINs and wrong recovery keys: 5 tries, then 1, 2, 4… minutes up to 1 hour. */
+function withAttempt(v: VaultFile, ok: boolean, now: number): { body: VaultFile; fails: number } {
+  const fails = ok ? 0 : (v.fails ?? 0) + 1;
+  const lockedUntil = !ok && fails >= MAX_PIN_TRIES ? now + Math.min(60, 2 ** (fails - MAX_PIN_TRIES)) * 60000 : undefined;
+  const { fails: _f, lockedUntil: _l, ...rest } = v;
+  return { body: { ...rest, ...(fails ? { fails } : {}), ...(lockedUntil ? { lockedUntil } : {}) }, fails };
+}
 
 /** Creates a folder protected by a 6-digit PIN; only a salted hash of the PIN is stored in OneDrive. */
 export const createPrivateFolder = createServerFn({ method: "POST" })
@@ -276,15 +304,15 @@ export const createPrivateFolder = createServerFn({ method: "POST" })
     });
     if (!res.ok) { const b = await res.text(); console.error(`Create private folder failed [${res.status}]: ${b}`); throw new Error(`Couldn't create the folder [${res.status}]`); }
     const g = (await res.json()) as { id: string; name: string };
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const body = JSON.stringify({ v: 1, salt: b64(salt), hash: await pinHash(data.pin, salt) });
+    const { recoveryKey, fields } = await freshSecrets(data.pin);
+    const body = JSON.stringify({ v: 1, ...fields });
     const put = await graph(context.userId, `/me/drive/items/${encodeURIComponent(g.id)}:/${VAULT_FILE}:/content`, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
     if (!put.ok) {
       console.error(`Vault file failed [${put.status}]: ${await put.text()}`);
       await graph(context.userId, `/me/drive/items/${encodeURIComponent(g.id)}`, { method: "DELETE" });
       throw new Error(`Couldn't protect the folder [${put.status}]`);
     }
-    return { id: g.id, name: g.name };
+    return { id: g.id, name: g.name, recoveryKey };
   });
 
 /** Ids of folders that hold a Cloud Breeze PIN file. */
@@ -307,22 +335,14 @@ export const unlockPrivateFolder = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(data.folderId)}:/${VAULT_FILE}:/content`);
     if (!res.ok) { console.error(`Vault read failed [${res.status}]: ${await res.text()}`); throw new Error(`Couldn't check the PIN [${res.status}]`); }
-    const v = (await res.json()) as { v?: number; salt: string; hash: string; fails?: number; lockedUntil?: number };
+    const v = (await res.json()) as VaultFile;
     const now = Date.now();
-    if (v.lockedUntil && v.lockedUntil > now) {
-      const mins = Math.ceil((v.lockedUntil - now) / 60000);
-      throw new Error(`Too many wrong PINs. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
-    }
-    const salt = Uint8Array.from(atob(v.salt), (c) => c.charCodeAt(0));
-    const h = await pinHash(data.pin, salt);
-    let diff = h.length ^ v.hash.length;
-    for (let i = 0; i < Math.min(h.length, v.hash.length); i++) diff |= h.charCodeAt(i) ^ v.hash.charCodeAt(i);
-    const ok = diff === 0;
-    // Lockout after repeated wrong PINs: 5 tries, then 1, 2, 4… minutes up to 1 hour. Stored with the PIN hash so it holds across devices.
-    const fails = ok ? 0 : (v.fails ?? 0) + 1;
+    assertNotLocked(v, now);
+    const ok = sameHash(await pinHash(data.pin, unb64(v.salt)), v.hash);
+    // Lockout is stored with the PIN hash so it holds across devices; the recovery-key hash is kept as-is.
+    const { body: next, fails } = withAttempt(v, ok, now);
     if (ok ? (v.fails || v.lockedUntil) : true) {
-      const lockedUntil = !ok && fails >= MAX_PIN_TRIES ? now + Math.min(60, 2 ** (fails - MAX_PIN_TRIES)) * 60000 : undefined;
-      const body = JSON.stringify({ v: v.v ?? 1, salt: v.salt, hash: v.hash, ...(fails ? { fails } : {}), ...(lockedUntil ? { lockedUntil } : {}) });
+      const body = JSON.stringify(next);
       const put = await graph(context.userId, `/me/drive/items/${encodeURIComponent(data.folderId)}:/${VAULT_FILE}:/content`, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
       if (!put.ok) { console.error(`Vault attempt update failed [${put.status}]`); if (!ok) throw new Error("Couldn't check the PIN. Try again."); }
     }
@@ -346,10 +366,43 @@ export const resetPrivateFolderPin = createServerFn({ method: "POST" })
     const current = (await res.json()) as { v?: number; salt?: string; hash?: string };
     if (!current.salt || !current.hash) throw new Error("This folder isn't PIN-protected.");
 
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    // A reset also clears wrong-PIN attempts and any active lockout.
-    const body = JSON.stringify({ v: current.v ?? 1, salt: b64(salt), hash: await pinHash(data.pin, salt) });
+    // A reset also clears wrong tries and any lockout, and replaces the recovery key.
+    const { recoveryKey, fields } = await freshSecrets(data.pin);
+    const body = JSON.stringify({ v: current.v ?? 1, ...fields });
     const put = await graph(context.userId, path, { method: "PUT", headers: { "Content-Type": "application/json" }, body });
     if (!put.ok) { console.error(`Vault PIN reset failed [${put.status}]`); throw new Error("Couldn't reset the PIN. Please try again."); }
-    return { ok: true };
+    return { ok: true, recoveryKey };
+  });
+
+/** Replaces a PIN with the folder's one-time recovery key; wrong keys count toward the same lockout as wrong PINs. */
+export const resetPrivateFolderPinWithKey = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { folderId: string; key: string; pin: string }) => {
+    if (typeof d?.folderId !== "string" || !ID.test(d.folderId)) throw new Error("Invalid folder");
+    const key = normalizeRecoveryKey(d.key);
+    if (!key) throw new Error("Enter the recovery key exactly as it was saved (CB-XXXX-XXXX-XXXX-XXXX).");
+    if (!isValidPrivatePin(d.pin)) throw new Error("The PIN must be exactly 6 digits.");
+    return { folderId: d.folderId, key, pin: d.pin };
+  })
+  .handler(async ({ data, context }) => {
+    const path = `/me/drive/items/${encodeURIComponent(data.folderId)}:/${VAULT_FILE}:/content`;
+    const res = await graph(context.userId, path);
+    if (!res.ok) { console.error(`Vault read for key reset failed [${res.status}]`); throw new Error("This folder isn't PIN-protected."); }
+    const v = (await res.json()) as VaultFile;
+    if (!v.rsalt || !v.rhash) throw new Error("This folder has no recovery key yet. Use your authenticator app instead.");
+    const now = Date.now();
+    assertNotLocked(v, now);
+    const ok = sameHash(await pinHash(data.key, unb64(v.rsalt)), v.rhash);
+    if (!ok) {
+      const { body, fails } = withAttempt(v, false, now);
+      const put = await graph(context.userId, path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!put.ok) console.error(`Vault attempt update failed [${put.status}]`);
+      const left = Math.max(0, MAX_PIN_TRIES - fails);
+      throw new Error(left ? `That recovery key didn't match. ${left} tr${left === 1 ? "y" : "ies"} left.` : "That recovery key didn't match. Too many wrong tries — wait a few minutes.");
+    }
+    // The used key is retired: a new PIN and a new recovery key replace it.
+    const { recoveryKey, fields } = await freshSecrets(data.pin);
+    const put = await graph(context.userId, path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ v: v.v ?? 1, ...fields }) });
+    if (!put.ok) { console.error(`Vault key reset failed [${put.status}]`); throw new Error("Couldn't reset the PIN. Please try again."); }
+    return { ok: true, recoveryKey };
   });
