@@ -15,6 +15,7 @@ export interface FolderFileActions {
   onClearClipboard: () => void;
   onDelete: (ids: string[]) => Promise<void>;
   onNewFolder: (name: string) => Promise<void>;
+  onRename?: ((id: string, name: string) => Promise<void>) | undefined;
 }
 
 export function NewFolderDialog({ open, onOpenChange, onCreate }: { open: boolean; onOpenChange: (o: boolean) => void; onCreate: (name: string) => Promise<void> }) {

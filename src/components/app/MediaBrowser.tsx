@@ -17,6 +17,7 @@ import { ScanFace, Scissors, Copy, ClipboardPaste, Trash2, Info } from "lucide-r
 import { ConfirmTrash } from "./FileActions";
 import { MediaDetails } from "./MediaDetails";
 import { FaceIndexBar, FaceMatchDialog } from "./FaceMatch";
+import { RenameMediaDialog } from "./RenameMediaDialog";
 
 export interface BrowseItem { id: string; name: string; kind: LibraryKind; thumb: string; full: string; modified?: number; capturedAt?: number; createdAt?: number; folderPath?: string; camera?: string; lat?: number; lon?: number; size?: number; width?: number; height?: number; duration?: number }
 export interface Subfolder { key: string; name: string; count: number }
@@ -33,6 +34,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   const [faceOf, setFaceOf] = useState<BrowseItem | null>(null);
   const [details, setDetails] = useState<BrowseItem | null>(null);
   const [trashIds, setTrashIds] = useState<string[] | null>(null);
+  const [renaming, setRenaming] = useState<BrowseItem | null>(null);
   // Right-click acts on the whole selection when the clicked file is part of it.
   const targets = (it: BrowseItem) => picked.has(it.id) && picked.size > 1 ? [...picked] : [it.id];
   const done = () => { setPicked(new Set()); setSelecting(false); };
@@ -59,6 +61,19 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   const goTo = (key: string) => { setPageKey(key); setLimit(120); window.scrollTo({ top: 0 }); };
   const pageItems = library ? page?.items ?? [] : filtered;
   const sections = library ? (page ? [{ ...page, items: page.items.slice(0, limit) }] : []) : [{ key: "folder", year: "", month: "", items: filtered.slice(0, limit) }];
+  const photos = useMemo(() => filtered.filter((it) => it.kind === "image"), [filtered]);
+  const active = open ? items?.find((it) => it.id === open.id) ?? open : null;
+  const photoIndex = active ? photos.findIndex((it) => it.id === active.id) : -1;
+  const previous = photoIndex > 0 ? photos[photoIndex - 1] : undefined;
+  const next = photoIndex >= 0 ? photos[photoIndex + 1] : undefined;
+  const navigate = (it: BrowseItem | undefined) => {
+    if (!it || renaming) return;
+    setOpen(it);
+    if (library) {
+      const month = months.find((m) => m.items.some((p) => p.id === it.id));
+      if (month) setPageKey(month.key);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-6xl animate-rise px-6 py-10">
@@ -112,9 +127,9 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
         {library && <h3 className="mb-3 flex items-baseline gap-3"><span className="text-xl font-semibold">{section.year}</span><span className="text-sm text-muted-foreground">{section.month}</span></h3>}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
           {section.items.map((it) => (
-            <ContextMenu key={it.id}><ContextMenuTrigger asChild>
+            <div key={it.id} className="min-w-0"><ContextMenu><ContextMenuTrigger asChild>
             <Button variant="ghost" onClick={() => { if (!selecting) { setOpen(it); return; } setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} title={it.name} aria-label={selecting ? `Select ${it.name}` : `Open ${it.name}`} aria-pressed={selecting ? picked.has(it.id) : undefined} className={`${selecting && picked.has(it.id) ? "ring-2 " : ""}group relative aspect-square h-auto w-full overflow-hidden rounded-xl bg-muted p-0 ring-primary transition hover:ring-2`}>
-              {it.kind === "audio" ? <span className="flex size-full flex-col items-center justify-between p-3"><Music className="size-6 text-primary" /><span className="w-full truncate text-xs">{it.name}</span></span> : <MediaThumbnail src={it.thumb} name={it.name} video={it.kind === "video"} className="size-full object-cover transition group-hover:scale-105" />}
+              {it.kind === "audio" ? <Music className="size-10 text-primary" /> : <MediaThumbnail src={it.thumb} name={it.name} video={it.kind === "video"} className="size-full object-cover transition group-hover:scale-105" />}
               {actions && <span role="checkbox" aria-checked={picked.has(it.id)} aria-label={`Select ${it.name}`} onClick={(e) => { e.stopPropagation(); setSelecting(true); setPicked((p) => { const n = new Set(p); if (n.has(it.id)) n.delete(it.id); else n.add(it.id); return n; }); }} className={`absolute left-2 top-2 z-10 grid size-6 cursor-pointer place-items-center rounded-md border-2 border-primary ${picked.has(it.id) ? "bg-primary text-primary-foreground" : "bg-background/70"}`}>{picked.has(it.id) && <Check className="size-4" />}</span>}
               {it.kind !== "image" && !selecting && (
                 <span className="absolute inset-0 grid place-items-center">
@@ -136,6 +151,10 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
               <ContextMenuItem onSelect={() => setDetails(it)}><Info className="mr-2 size-4" />Details</ContextMenuItem>
             </ContextMenuContent>
             </ContextMenu>
+            {actions?.onRename
+              ? <Button variant="ghost" title={`Rename ${it.name}`} aria-label={`Rename ${it.name}`} className="mt-1 h-9 w-full min-w-0 justify-start px-1 text-xs font-normal" onClick={() => setRenaming(it)}><span className="truncate">{it.name}</span></Button>
+              : <p className="mt-1 truncate px-1 py-2 text-xs" title={it.name}>{it.name}</p>}
+            </div>
           ))}
         </div></section>
       ))}
@@ -143,21 +162,31 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
       {faceOf && items && <FaceMatchDialog item={faceOf} items={items} onOpen={setOpen} onClose={() => setFaceOf(null)} />}
       {details && <MediaDetails item={details} onClose={() => setDetails(null)} />}
       {actions && <ConfirmTrash open={!!trashIds} onOpenChange={(o) => { if (!o) setTrashIds(null); }} what={trashIds?.length === 1 ? (items?.find((i) => i.id === trashIds[0])?.name ?? "this file") : `${trashIds?.length ?? 0} files`} trashName={actions.trashName} onConfirm={() => { const ids = trashIds ?? []; setTrashIds(null); done(); void actions.onDelete(ids); }} />}
-      {open && <Viewer item={open} onClose={() => setOpen(null)} />}
+      {active && <Viewer item={active} onClose={() => { if (!renaming) setOpen(null); }} onPrevious={previous ? () => navigate(previous) : undefined} onNext={next ? () => navigate(next) : undefined} onRename={actions?.onRename ? () => setRenaming(active) : undefined} />}
+      {renaming && actions?.onRename && <RenameMediaDialog key={renaming.id} name={renaming.name} onClose={() => setRenaming(null)} onRename={async (name) => {
+        await actions.onRename?.(renaming.id, name);
+        setItems((current) => current?.map((it) => it.id === renaming.id ? { ...it, name } : it) ?? null);
+        setOpen((current) => current?.id === renaming.id ? { ...current, name } : current);
+      }} />}
     </div>
   );
 }
 
-export function Viewer({ item, onClose }: { item: BrowseItem; onClose: () => void }) {
+export function Viewer({ item, onClose, onPrevious, onNext, onRename }: { item: BrowseItem; onClose: () => void; onPrevious?: (() => void) | undefined; onNext?: (() => void) | undefined; onRename?: (() => void) | undefined }) {
   const [pos, setPos] = useState(() => ({ x: Math.max(16, (window.innerWidth - Math.min(760, window.innerWidth - 32)) / 2), y: Math.max(16, (window.innerHeight - Math.min(560, window.innerHeight - 32)) / 2) }));
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || (e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable=true]"))) return;
+      if (e.key === "Escape") onClose();
+      if (item.kind === "image" && e.key === "ArrowLeft" && onPrevious) { e.preventDefault(); onPrevious(); }
+      if (item.kind === "image" && e.key === "ArrowRight" && onNext) { e.preventDefault(); onNext(); }
+    };
     const move = (e: PointerEvent) => drag.current && setPos({ x: e.clientX - drag.current.dx, y: Math.max(0, e.clientY - drag.current.dy) });
     const up = () => (drag.current = null);
     addEventListener("keydown", key); addEventListener("pointermove", move); addEventListener("pointerup", up);
     return () => { removeEventListener("keydown", key); removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
-  }, [onClose]);
+  }, [onClose, onPrevious, onNext, item.kind]);
 
   // Animated gallery ancestors establish a containing block for fixed elements.
   // Mount at document level so the player always opens in the visible viewport.
@@ -176,13 +205,17 @@ export function Viewer({ item, onClose }: { item: BrowseItem; onClose: () => voi
             drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
           }}
         >
-          <span className="flex-1 truncate text-sm font-medium">{item.name}</span>
+          {onRename ? <Button variant="ghost" title={`Rename ${item.name}`} aria-label={`Rename ${item.name}`} onClick={onRename} className="h-9 min-w-0 flex-1 justify-start px-0 text-sm"><span className="truncate">{item.name}</span></Button> : <span className="flex-1 truncate text-sm font-medium">{item.name}</span>}
           <Button variant="ghost" size="icon" className="size-8" onClick={onClose} aria-label="Close"><X className="size-4" /></Button>
         </div>
         <div className="relative min-h-0 flex-1 bg-background">
           {item.kind === "image"
             ? <img src={freshUrl(item.full)} alt={item.name} className="size-full object-contain" />
             : <VideoPlayer src={freshUrl(item.full) ?? ""} poster={freshUrl(item.thumb) ?? ""} audio={item.kind === "audio"} />}
+          {item.kind === "image" && <>
+            <Button variant="outline" size="icon" title="Previous photo" aria-label="Previous photo" disabled={!onPrevious} onClick={onPrevious} className="absolute left-2 top-1/2 size-11 -translate-y-1/2 bg-card/90 shadow-md"><ChevronLeft className="size-6" /></Button>
+            <Button variant="outline" size="icon" title="Next photo" aria-label="Next photo" disabled={!onNext} onClick={onNext} className="absolute right-2 top-1/2 size-11 -translate-y-1/2 bg-card/90 shadow-md"><ChevronRight className="size-6" /></Button>
+          </>}
         </div>
         <span className="pointer-events-none absolute bottom-1 right-1 text-[10px] text-muted-foreground">⇲</span>
       </div>

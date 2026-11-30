@@ -15,6 +15,7 @@ export interface TreeFileOps<T> {
   createFolder: (parent: T, name: string) => Promise<void>;
   deleteFolder: (folder: T) => Promise<void>;
   deleteFiles: (ids: string[]) => Promise<void>;
+  renameFile?: (id: string, name: string) => Promise<void>;
   paste: (ids: string[], dest: T, mode: "cut" | "copy") => Promise<void>;
   pasteFolder?: (folder: T, dest: T, mode: "cut" | "copy") => Promise<void>;
   /** PIN-protected folders. */
@@ -99,6 +100,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
     onClearClipboard: () => setClip(null),
     onDelete: (ids: string[]) => attempt(() => ops.deleteFiles(ids), `Moved ${ids.length} to ${ops.trashName}`).catch(() => {}),
     onNewFolder: (name: string) => attempt(() => ops.createFolder(dest, name), `Created ${name}`),
+    onRename: ops.renameFile,
   };
   const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
   const libraryCache = useMemo(() => ({ pending: undefined as Promise<BrowseItem[]> | undefined }), [root, browse, browseLibrary]);

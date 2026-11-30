@@ -376,7 +376,18 @@ function Index() {
     const uid = (await supabase.auth.getSession()).data.session?.user.id;
     if (uid) void saveOdTree(uid, next);
   };
+  const renameItems = async (items: { id: string; name: string }[]) => {
+    let done = 0, failed = 0;
+    for (let i = 0; i < items.length; i += 100) {
+      const r = await renameOneDriveItems({ data: { items: items.slice(i, i + 100) } });
+      done += r.renamed.length; failed += r.failed.length;
+      await updateOdTree((t) => updateItemsInTree(t, r.renamed));
+    }
+    if (failed) throw new Error(`Renamed ${done}; ${failed} couldn't be renamed.`);
+    return done;
+  };
   const odOps: TreeFileOps<TreeNode> = {
+    renameFile: async (id, name) => { await renameItems([{ id, name }]); },
     refresh: async () => {
       const fresh = await loadOneDriveTree(() => {});
       await updateOdTree(() => fresh);
@@ -444,16 +455,7 @@ function Index() {
     thumb: (id) => `/api/onedrive/thumb/${encodeURIComponent(id)}?t=${odToken}`,
     full: (id, kind) => kind === "image" ? `/api/onedrive/thumb/${encodeURIComponent(id)}?t=${odToken}&size=big` : `/api/onedrive/content/${encodeURIComponent(id)}?t=${odToken}`,
     trash: (ids) => odOps.deleteFiles(ids),
-    rename: async (items) => {
-      let done = 0, failed = 0;
-      for (let i = 0; i < items.length; i += 100) {
-        const r = await renameOneDriveItems({ data: { items: items.slice(i, i + 100) } });
-        done += r.renamed.length; failed += r.failed.length;
-        await updateOdTree((t) => updateItemsInTree(t, r.renamed));
-      }
-      if (failed) throw new Error(`Renamed ${done}; ${failed} couldn't be renamed.`);
-      return done;
-    },
+    rename: renameItems,
     restore: async (ids) => {
       const restored: string[] = [];
       for (let i = 0; i < ids.length; i += 200) restored.push(...(await restoreOneDriveItems({ data: { ids: ids.slice(i, i + 200) } })).restored);
