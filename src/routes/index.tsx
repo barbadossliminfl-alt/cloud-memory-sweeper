@@ -56,6 +56,11 @@ const connectOneDriveWithPopup = createClientOnlyFn(async () => {
   return connect();
 });
 
+const finishPendingOneDrive = createClientOnlyFn(async () => {
+  const { finishPendingOneDriveConnect } = await import("@/lib/onedrive-connect.client");
+  return finishPendingOneDriveConnect();
+});
+
 function Index() {
   const [step, setStep] = useLibraryWindowState<Step>("step", "connect");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -155,6 +160,16 @@ function Index() {
     let active = true;
     start.then(refreshOd).then(async (st) => {
       if (!active) return;
+      // OneDrive permission finished in a tab/window that lost its link to the app: complete it now.
+      if (st?.signedIn && !st.connected) {
+        try {
+          if (await finishPendingOneDrive()) {
+            st = await refreshOd();
+            if (!active) return;
+            if (st?.connected) { toast.success("Signed in to OneDrive."); void openOneDrive(); return; }
+          }
+        } catch (e) { toast.error((e as Error).message || "Microsoft sign-in failed."); }
+      }
       // Page reload in the same tab: restore the already-read OneDrive library instead of re-reading it.
       if (st?.connected && sessionStorage.getItem("cb-od-open") && !libraries.get("onedrive")) {
         const { data } = await supabase.auth.getSession();
@@ -207,7 +222,8 @@ function Index() {
       await openOneDrive();
     } catch (e) {
       if (isAuthError(e)) { await resetDeadSession(); toast.error("Your sign-in expired. Tap OneDrive to sign in again."); return; }
-      if ((e as Error).message !== "closed") toast.error((e as Error).message || "Microsoft sign-in failed.");
+      if ((e as Error).message === "closed") toast("OneDrive permission wasn't finished. Tap OneDrive to try again.");
+      else toast.error((e as Error).message || "Microsoft sign-in failed.");
     }
   };
 

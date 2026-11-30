@@ -22,8 +22,13 @@ export const Route = createFileRoute("/api/oauth/onedrive/return")({
 <script>
 const r = ${safeJson};
 const msg = { type: r.success ? "appUserConnectorOAuthComplete" : "appUserConnectorOAuthFailed", connectorId: r.connectorId, code: r.code ?? null, error: r.error === "Failed to exchange token" ? "token_exchange_failed" : "sign_in_failed" };
-if (window.opener && window.opener !== window) window.opener.postMessage(msg, window.location.origin);
+// Microsoft's pages can sever window.opener (common on phones), so also hand off via same-origin storage.
+try { localStorage.setItem("cb-od-oauth", JSON.stringify({ ...msg, at: Date.now() })); } catch (e) {}
+try { const bc = new BroadcastChannel("cb-od-oauth"); bc.postMessage(msg); bc.close(); } catch (e) {}
+if (window.opener && window.opener !== window) { try { window.opener.postMessage(msg, window.location.origin); } catch (e) {} }
 window.close();
+// If this page is a full tab that cannot close itself, go back to the app, which finishes the handoff.
+setTimeout(function () { location.replace("/"); }, 800);
 </script></body></html>`;
         return new Response(html, { headers: { "Content-Type": "text/html" } });
       },
