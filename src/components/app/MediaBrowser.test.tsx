@@ -67,6 +67,44 @@ describe("File management photo navigation and renaming", () => {
   });
 });
 
+describe("Sorting from the file manager edit card", () => {
+  const files = [
+    { id: "a", name: "apple.jpg", kind: "image" as const, thumb: "a.jpg", full: "a.jpg", createdAt: Date.parse("2026-11-01") },
+    { id: "z", name: "zebra.jpg", kind: "image" as const, thumb: "z.jpg", full: "z.jpg", createdAt: Date.parse("2026-11-03") },
+    { id: "m", name: "mango.jpg", kind: "image" as const, thumb: "m.jpg", full: "m.jpg", createdAt: Date.parse("2026-11-05") },
+  ];
+  const actions = () => ({
+    onRename: vi.fn(async () => {}), clipboard: null, trashName: "OneDrive Recycle Bin", onCut: vi.fn(), onCopy: vi.fn(), onClearClipboard: vi.fn(), onPaste: vi.fn(async () => {}), onDelete: vi.fn(async () => {}), onNewFolder: vi.fn(async () => {}),
+  });
+  const shown = () => screen.getAllByRole("button", { name: /^Open / }).map((tile) => tile.getAttribute("aria-label"));
+  const sortTo = async (option: RegExp) => {
+    fireEvent.keyDown(screen.getByRole("button", { name: /Sort files, currently/ }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: option }));
+  };
+
+  it("reorders files by name and by date when a sort choice is picked", async () => {
+    render(<MediaBrowser title="Photos" onBack={() => {}} load={async () => files} actions={actions()} />);
+    await screen.findByRole("button", { name: "Open apple.jpg" });
+    expect(shown()).toEqual(["Open mango.jpg", "Open zebra.jpg", "Open apple.jpg"]);
+    await sortTo(/File name.*A to Z/);
+    await waitFor(() => expect(shown()).toEqual(["Open apple.jpg", "Open mango.jpg", "Open zebra.jpg"]));
+    expect(screen.getByRole("button", { name: /Sort files, currently Name A/ })).toBeDefined();
+    await sortTo(/Date.*Oldest first/);
+    await waitFor(() => expect(shown()).toEqual(["Open apple.jpg", "Open zebra.jpg", "Open mango.jpg"]));
+  });
+
+  it("keeps month pages newest first while ordering files inside the month by name", async () => {
+    render(<MediaBrowser library title="Entire library" onBack={() => {}} load={async () => [
+      ...files,
+      { id: "o", name: "oldie.jpg", kind: "image" as const, thumb: "o.jpg", full: "o.jpg", createdAt: Date.parse("2026-10-03") },
+    ]} actions={actions()} />);
+    await screen.findByRole("button", { name: "Open apple.jpg" });
+    await sortTo(/File name.*A to Z/);
+    await waitFor(() => expect(shown()).toEqual(["Open apple.jpg", "Open mango.jpg", "Open zebra.jpg"]));
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toContain("November");
+  });
+});
+
 describe("Video browsing", () => {
   it("still opens the original video after its thumbnail fails", async () => {
     render(<MediaBrowser title="Videos" onBack={() => {}} load={async () => [

@@ -7,7 +7,7 @@ import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FileToolbar, type FolderFileActions } from "./FileActions";
 import { Check } from "lucide-react";
-import { filterLibrary, monthSections, type LibraryKind } from "@/lib/media-library";
+import { filterLibrary, monthSections, sortLibrary, type LibraryKind, type SortKey } from "@/lib/media-library";
 import { MediaThumbnail } from "./MediaThumbnail";
 import { SearchBar, useSearchQuery } from "./SearchBar";
 import { searchMedia } from "@/lib/media-search";
@@ -26,6 +26,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   const [items, setItems] = useState<BrowseItem[] | null>(null);
   const [open, setOpen] = useState<BrowseItem | null>(null);
   const [kind, setKind] = useState<LibraryKind | "all">("all");
+  const [sort, setSort] = useState<SortKey>("auto");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(120);
   const [failed, setFailed] = useState(false);
@@ -39,8 +40,8 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   const targets = (it: BrowseItem) => picked.has(it.id) && picked.size > 1 ? [...picked] : [it.id];
   const done = () => { setPicked(new Set()); setSelecting(false); };
   useEffect(() => { let live = true; setItems(null); setFailed(false); load().then((r) => live && setItems(r)).catch(() => { if (live) { setItems([]); setFailed(true); } }); return () => { live = false; }; }, [load]);
-  // Sort once per library/filter change; searching only filters the already-sorted list.
-  const sorted = useMemo(() => filterLibrary(items ?? [], kind, library ? "date" : "auto"), [items, kind, library]);
+  // Sort once per library/filter/sort change; searching only filters the already-sorted list.
+  const sorted = useMemo(() => filterLibrary(items ?? [], kind, sort), [items, kind, sort]);
   const deferredQuery = useSearchQuery(query);
   // Place names resolve in the background so city/country searches work without opening Locations.
   const [placesFound, setPlacesFound] = useState(0);
@@ -53,7 +54,13 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const filtered = useMemo(() => searchMedia(sorted, deferredQuery), [sorted, deferredQuery, deferredQuery.trim() ? placesFound : 0]);
   // Library mode: each month is its own page, chosen with year/month dropdowns.
-  const months = useMemo(() => library ? monthSections(filtered) : [], [filtered, library]);
+  // Months always run newest to oldest; the chosen sort orders the files inside each month.
+  const months = useMemo(() => {
+    if (!library) return [];
+    const sections = monthSections(sortLibrary(filtered, "date-desc"));
+    if (sort === "auto" || sort === "date-desc") return sections;
+    return sections.map((section) => ({ ...section, items: sortLibrary(section.items, sort) }));
+  }, [filtered, library, sort]);
   const [pageKey, setPageKey] = useState<string | null>(null);
   const pageIndex = Math.max(0, months.findIndex((m) => m.key === pageKey));
   const page = months[pageIndex];
@@ -105,7 +112,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
       {library && items && items.some((i) => i.kind === "image") && <FaceIndexBar items={items} />}
       <SearchBar value={query} onChange={(v) => { setQuery(v); setLimit(120); setPageKey(null); }} className="mt-4" />
       <p className="mt-1 text-muted-foreground">{items ? `${filtered.length.toLocaleString()} ${kind === "image" ? "images" : kind === "video" ? "videos" : kind === "audio" ? "music files" : "media files"}` : "Loading…"}</p>
-      {actions && <FileToolbar actions={actions} selecting={selecting} setSelecting={setSelecting} selected={[...picked]} clearSelection={() => setPicked(new Set())} selectAll={() => setPicked(new Set(filtered.map((i) => i.id)))} />}
+      {actions && <FileToolbar actions={actions} selecting={selecting} setSelecting={setSelecting} selected={[...picked]} clearSelection={() => setPicked(new Set())} selectAll={() => setPicked(new Set(filtered.map((i) => i.id)))} sort={{ value: sort, onChange: setSort }} />}
       {!!subfolders?.length && (
         <div className="mt-6 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
           {subfolders.map((f) => (

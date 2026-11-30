@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { CheckSquare, ClipboardPaste, Copy, FolderPlus, Scissors, Trash2, X } from "lucide-react";
+import { ArrowUpDown, CheckSquare, ClipboardPaste, Copy, FolderPlus, Scissors, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { SORT_LABELS, SORT_OPTIONS, type SortKey } from "@/lib/media-library";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -54,7 +56,7 @@ export function ConfirmTrash({ open, onOpenChange, what, trashName, onConfirm }:
   );
 }
 
-export function FileToolbar({ actions, selecting, setSelecting, selected, clearSelection, selectAll }: { actions: FolderFileActions; selecting: boolean; setSelecting: (s: boolean) => void; selected: string[]; clearSelection: () => void; selectAll: () => void }) {
+export function FileToolbar({ actions, selecting, setSelecting, selected, clearSelection, selectAll, sort }: { actions: FolderFileActions; selecting: boolean; setSelecting: (s: boolean) => void; selected: string[]; clearSelection: () => void; selectAll: () => void; sort?: { value: SortKey; onChange: (v: SortKey) => void } | undefined }) {
   const [newOpen, setNewOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -75,6 +77,23 @@ export function FileToolbar({ actions, selecting, setSelecting, selected, clearS
       <Button size="sm" variant="outline" disabled={!n || busy} className="text-destructive" onClick={() => setConfirm(true)}><Trash2 className="size-4" />Delete</Button>
       <span className="mx-1 h-6 w-px shrink-0 bg-border" />
       <Button size="sm" variant="outline" disabled={busy} onClick={() => setNewOpen(true)}><FolderPlus className="size-4" />New folder</Button>
+      {sort && <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="outline" aria-label={`Sort files, currently ${SORT_LABELS[sort.value]}`} title="Sort files by name or date">
+            <ArrowUpDown className="size-4" />Sort: {SORT_LABELS[sort.value]}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuRadioGroup value={sort.value} onValueChange={(v) => sort.onChange(v as SortKey)}>
+            {SORT_OPTIONS.map((option) => (
+              <DropdownMenuRadioItem key={option.key} value={option.key}>
+                {option.label}
+                <DropdownMenuShortcut className="text-xs text-muted-foreground">{option.hint}</DropdownMenuShortcut>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>}
       <NewFolderDialog open={newOpen} onOpenChange={setNewOpen} onCreate={actions.onNewFolder} />
       <ConfirmTrash open={confirm} onOpenChange={setConfirm} what={`${n} file${n === 1 ? "" : "s"}`} trashName={actions.trashName}
         onConfirm={() => run(async () => { await actions.onDelete(selected); clearSelection(); setSelecting(false); })} />

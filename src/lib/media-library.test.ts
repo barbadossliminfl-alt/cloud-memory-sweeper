@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUDIO_EXTENSION, filterLibrary, mediaDate, monthSections } from "./media-library";
+import { AUDIO_EXTENSION, filterLibrary, mediaDate, monthSections, sortLibrary } from "./media-library";
 
 const items = [
   { id: "old", kind: "image" as const, createdAt: Date.parse("2024-12-02") },
@@ -38,6 +38,22 @@ describe("Entire media library", () => {
   });
   it.each([ ["image", ["photo", "old"]], ["video", ["clip"]], ["audio", ["song"]] ] as const)("shows only %s media", (kind, ids) => {
     expect(filterLibrary(items, kind).map((it) => it.id)).toEqual(ids);
+  });
+  it("sorts by file name or by date and time in either direction without changing the input list", () => {
+    const files = [
+      { id: "a", name: "apple.jpg", kind: "image" as const, createdAt: Date.UTC(2026, 0, 1) },
+      { id: "z", name: "zebra.jpg", kind: "image" as const, createdAt: Date.UTC(2026, 0, 3) },
+      { id: "m", name: "mango.jpg", kind: "image" as const, createdAt: Date.UTC(2026, 0, 2) },
+    ];
+    expect(sortLibrary(files, "name-asc").map((file) => file.name)).toEqual(["apple.jpg", "mango.jpg", "zebra.jpg"]);
+    expect(sortLibrary(files, "name-desc").map((file) => file.name)).toEqual(["zebra.jpg", "mango.jpg", "apple.jpg"]);
+    expect(sortLibrary(files, "date-asc").map((file) => file.name)).toEqual(["apple.jpg", "mango.jpg", "zebra.jpg"]);
+    expect(sortLibrary(files, "date-desc").map((file) => file.name)).toEqual(["zebra.jpg", "mango.jpg", "apple.jpg"]);
+    expect(files.map((file) => file.id)).toEqual(["a", "z", "m"]);
+  });
+  it("keeps number-only names numeric when sorting automatically", () => {
+    const files = ["10.jpg", "2.jpg", "1.jpg"].map((name) => ({ id: name, name, kind: "image" as const, capturedAt: Math.random() }));
+    expect(sortLibrary(files, "auto").map((file) => file.name)).toEqual(["1.jpg", "2.jpg", "10.jpg"]);
   });
   it("recognizes music formats without accepting non-media files", () => {
     expect(["a.mp3", "a.FLAC", "a.m4a", "a.wav"].every((name) => AUDIO_EXTENSION.test(name))).toBe(true);
