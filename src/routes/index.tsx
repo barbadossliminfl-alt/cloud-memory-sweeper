@@ -29,6 +29,7 @@ import { useLibrarySessions, useLibraryWindowState, initializeLibraryWindowOnce 
 import { oneDriveStatus, disconnectOneDrive } from "@/lib/onedrive-auth.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import { isAuthError } from "@/lib/auth-errors";
 import demo1 from "@/assets/demo-1.jpg";
 import demo2 from "@/assets/demo-2.jpg";
 import demo3 from "@/assets/demo-3.jpg";
@@ -108,16 +109,43 @@ function Index() {
     sessionStorage.setItem("cb-od-open", "1");
   };
 
-  const refreshOd = async () => {
+  // A dead or revoked sign-in is cleared locally so the next click starts a clean Microsoft sign-in
+  // instead of looping on "Couldn't open OneDrive" / failing popups.
+  const resetDeadSession = async () => {
+    try { await supabase.auth.signOut({ scope: "local" }); } catch { /* already gone */ }
+    setOd({ signedIn: false, connected: false });
+    setNeedAllow(false);
+    sessionStorage.removeItem("od-continue");
+  };
+
+  const refreshOd = async (): Promise<{ signedIn: boolean; connected: boolean; email?: string | undefined } | null> => {
     const { data } = await supabase.auth.getSession();
-    if (!data.session) { setOd({ signedIn: false, connected: false }); return null; }
+    if (!data.session) { setOd({ signedIn: false, connected: false }); return { signedIn: false, connected: false }; }
     try {
       const st = await oneDriveStatus();
       const next = { signedIn: true, connected: st.connected, email: "email" in st ? st.email : undefined };
       setOd(next);
       if (st.connected) setConnected((c) => [...new Set([...c, "onedrive" as SourceId])]);
       return next;
-    } catch { setOd({ signedIn: true, connected: false }); return null; }
+    } catch (e) {
+      if (isAuthError(e)) {
+        // Try once to renew the session before treating the sign-in as dead.
+        const { data: renewed, error } = await supabase.auth.refreshSession();
+        if (!error && renewed.session) {
+          try {
+            const st = await oneDriveStatus();
+            const next = { signedIn: true, connected: st.connected, email: "email" in st ? st.email : undefined };
+            setOd(next);
+            return next;
+          } catch { /* fall through */ }
+        }
+        await resetDeadSession();
+        return { signedIn: false, connected: false };
+      }
+      const next = { signedIn: true, connected: false };
+      setOd(next);
+      return next;
+    }
   };
 
   useEffect(() => {
@@ -138,7 +166,9 @@ function Index() {
       // Returning from a full-page Microsoft sign-in (published app).
       if (sessionStorage.getItem("od-continue")) {
         sessionStorage.removeItem("od-continue");
-        if (st?.connected) void openOneDrive(); else if (st?.signedIn) setNeedAllow(true);
+        if (st?.connected) void openOneDrive();
+        else if (st?.signedIn) setNeedAllow(true);
+        else toast.error("Microsoft sign-in didn't finish. Tap OneDrive to try again.");
       }
     });
     return () => { active = false; };
@@ -162,6 +192,7 @@ function Index() {
       if (uid) void saveOdTree(uid, r);
     } catch (e) {
       if (String(e).includes("ONEDRIVE_NOT_CONNECTED")) { setOd((o) => o && { ...o, connected: false }); setNeedAllow(true); }
+      else if (isAuthError(e)) { await resetDeadSession(); toast.error("Your sign-in expired. Tap OneDrive to sign in again."); }
       else toast.error("Couldn't open OneDrive. Please try again.");
       setStep("connect");
     }
@@ -175,21 +206,34 @@ function Index() {
       toast.success("Signed in to OneDrive.");
       await openOneDrive();
     } catch (e) {
+      if (isAuthError(e)) { await resetDeadSession(); toast.error("Your sign-in expired. Tap OneDrive to sign in again."); return; }
       if ((e as Error).message !== "closed") toast.error((e as Error).message || "Microsoft sign-in failed.");
     }
   };
 
+  const signingIn = useRef(false);
   const signInMicrosoft = async () => {
+    if (signingIn.current) return; // a second click must not start a parallel sign-in
+    signingIn.current = true;
     sessionStorage.setItem("od-continue", "1");
-    const result = await lovable.auth.signInWithOAuth("microsoft", {
-      redirect_uri: window.location.origin,
-      extraParams: { prompt: "select_account" },
-    });
-    if (result.error) { sessionStorage.removeItem("od-continue"); toast.error("Microsoft sign-in was cancelled."); return; }
-    if (result.redirected) return;
-    sessionStorage.removeItem("od-continue");
-    const st = await refreshOd();
-    if (st?.connected) await openOneDrive(); else setNeedAllow(true);
+    try {
+      const result = await lovable.auth.signInWithOAuth("microsoft", {
+        redirect_uri: window.location.origin,
+        extraParams: { prompt: "select_account" },
+      });
+      if (result.error) { sessionStorage.removeItem("od-continue"); toast.error("Microsoft sign-in was cancelled."); return; }
+      if (result.redirected) return;
+      sessionStorage.removeItem("od-continue");
+      const st = await refreshOd();
+      if (st?.connected) await openOneDrive();
+      else if (st?.signedIn) setNeedAllow(true);
+      else toast.error("Microsoft sign-in didn't finish. Please try again.");
+    } catch (e) {
+      sessionStorage.removeItem("od-continue");
+      toast.error((e as Error).message || "Microsoft sign-in failed. Please try again.");
+    } finally {
+      signingIn.current = false;
+    }
   };
 
   const signInLovable = async () => {
@@ -219,8 +263,10 @@ function Index() {
       const cached = libraries.get("onedrive");
       if (cached && od?.signedIn) { showOdTree(cached); return; }
       await initializeLibraryWindowOnce(async () => {});
-      if (!od?.signedIn) { await signInMicrosoft(); return; }
-      if (!od.connected) { await allowOneDrive(); return; }
+      // Use the real sign-in state, not a possibly stale or not-yet-loaded one.
+      const st = await refreshOd();
+      if (!st?.signedIn) { await signInMicrosoft(); return; }
+      if (!st.connected) { setNeedAllow(true); return; }
       await openOneDrive();
       return;
     }
