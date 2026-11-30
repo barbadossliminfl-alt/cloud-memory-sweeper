@@ -1,4 +1,5 @@
 # Twinly roadmap
+- [x] Automatically order folder media by original date and timestamp (newest first), or numerical filename order when all filenames are numbers; retain Entire Library month ordering.
 - [x] Keep the File Management edit bar visible while scrolling; compact single-row actions with horizontal scrolling on narrow screens. Six regression tests passed; phone and desktop scroll checks passed.
 - [x] Add previous/next photo arrows and tap-to-rename media names in folder and Entire Library views; 8 tests and desktop/mobile sample checks passed. Real OneDrive rename unverified: no accessible owner sign-in.
 - [x] Add opt-in AI photo GPS checks in Smart Tools → Locations; authenticated AI Gateway analysis, browser-resized uploads, GPS direction warnings and evidence-gated results. Real signed-in ThrowItUp.JPG returned inconclusive; desktop/mobile checked, 89 tests passed, automatic build OK.

@@ -40,7 +40,7 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   const done = () => { setPicked(new Set()); setSelecting(false); };
   useEffect(() => { let live = true; setItems(null); setFailed(false); load().then((r) => live && setItems(r)).catch(() => { if (live) { setItems([]); setFailed(true); } }); return () => { live = false; }; }, [load]);
   // Sort once per library/filter change; searching only filters the already-sorted list.
-  const sorted = useMemo(() => filterLibrary(items ?? [], kind), [items, kind]);
+  const sorted = useMemo(() => filterLibrary(items ?? [], kind, library ? "date" : "auto"), [items, kind, library]);
   const deferredQuery = useSearchQuery(query);
   // Place names resolve in the background so city/country searches work without opening Locations.
   const [placesFound, setPlacesFound] = useState(0);

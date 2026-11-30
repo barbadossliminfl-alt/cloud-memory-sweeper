@@ -8,6 +8,30 @@ const items = [
   { id: "photo", kind: "image" as const, capturedAt: Date.parse("2025-06-02"), modified: Date.parse("2026-11-10") },
 ];
 describe("Entire media library", () => {
+  it("orders files on the same date by their exact timestamp, newest first", () => {
+    const files = [
+      { id: "morning", name: "1.jpg", kind: "image" as const, capturedAt: Date.parse("2026-11-30T08:00:00Z") },
+      { id: "evening", name: "2.jpg", kind: "image" as const, capturedAt: Date.parse("2026-11-30T20:00:00Z") },
+      { id: "noon", name: "3.jpg", kind: "image" as const, capturedAt: Date.parse("2026-11-30T12:00:00Z") },
+    ];
+    expect(filterLibrary(files, "all").map((file) => file.id)).toEqual(["evening", "noon", "morning"]);
+  });
+  it("automatically sorts number-only folder filenames numerically, ignoring extensions", () => {
+    const files = ["10.jpg", "2.png", "001.jpg", "20.mp4"].map((name, i) => ({ id: name, name, kind: "image" as const, capturedAt: i + 1 }));
+    expect(filterLibrary(files, "all", "auto").map((file) => file.name)).toEqual(["001.jpg", "2.png", "10.jpg", "20.mp4"]);
+  });
+  it("keeps mixed-name folders date-sorted and undated files last", () => {
+    const files = [
+      { id: "2", name: "2.jpg", kind: "image" as const, capturedAt: 20 },
+      { id: "holiday", name: "Holiday.jpg", kind: "image" as const, capturedAt: 10 },
+      { id: "1", name: "1.jpg", kind: "image" as const },
+    ];
+    expect(filterLibrary(files, "all", "auto").map((file) => file.id)).toEqual(["2", "holiday", "1"]);
+  });
+  it("uses numerical filename order for matching timestamps", () => {
+    const files = ["10.jpg", "2.jpg", "1.jpg"].map((name) => ({ id: name, name, kind: "image" as const, capturedAt: 10 }));
+    expect(filterLibrary(files, "all").map((file) => file.name)).toEqual(["1.jpg", "2.jpg", "10.jpg"]);
+  });
   it("sorts by descending year then month using original capture or creation metadata", () => {
     expect(filterLibrary(items, "all").map((it) => it.id)).toEqual(["clip", "song", "photo", "old"]);
     expect(monthSections(filterLibrary(items, "all")).map((section) => [section.year, section.month])).toEqual([["2026", "November"], ["2026", "March"], ["2025", "June"], ["2024", "December"]]);

@@ -6,6 +6,17 @@ vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect()
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("File management photo navigation and renaming", () => {
+  it("opens numbered folder photos in numerical sequence without reloading", async () => {
+    const load = vi.fn(async () => ["10.jpg", "2.jpg", "1.jpg"].map((name, index) => ({ id: name, name, kind: "image" as const, thumb: name, full: name, createdAt: index + 1 })));
+    render(<MediaBrowser title="Numbered photos" onBack={() => {}} load={load} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open 1.jpg" }));
+    expect(screen.getByRole("button", { name: "Previous photo" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Next photo" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("2.jpg");
+    fireEvent.click(screen.getByRole("button", { name: "Next photo" }));
+    expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("10.jpg");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
   const files = [
     { id: "first", name: "first.jpg", kind: "image" as const, thumb: "first.jpg", full: "first-full.jpg", createdAt: Date.parse("2026-11-02") },
     { id: "clip", name: "clip.mp4", kind: "video" as const, thumb: "clip.jpg", full: "clip.mp4", createdAt: Date.parse("2026-11-01") },

@@ -1,5 +1,5 @@
 export type LibraryKind = "image" | "video" | "audio";
-export interface DatedMedia { id: string; kind: LibraryKind; modified?: number; capturedAt?: number; createdAt?: number }
+export interface DatedMedia { id: string; name?: string; kind: LibraryKind; modified?: number; capturedAt?: number; createdAt?: number }
 
 export function mediaDate(item: DatedMedia) {
   // Original capture date wins; never substitute an upload/last-edit date.
@@ -9,9 +9,18 @@ export function mediaDate(item: DatedMedia) {
   return 0;
 }
 
-export function filterLibrary<T extends DatedMedia>(items: T[], kind: LibraryKind | "all") {
+const filenameOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const numericFilename = /^\d+(?:\.[^.]+)?$/;
+
+export function filterLibrary<T extends DatedMedia>(items: T[], kind: LibraryKind | "all", order: "date" | "auto" = "date") {
+  // Detect from the whole folder, not a search/filter subset, so ordering stays stable.
+  const numbered = order === "auto" && items.length > 0 && items.every((item) => item.name !== undefined && numericFilename.test(item.name));
   return items.filter((item) => kind === "all" || item.kind === kind)
-    .sort((a, b) => mediaDate(b) - mediaDate(a) || a.id.localeCompare(b.id));
+    .sort((a, b) => {
+      const dateOrder = numbered ? 0 : mediaDate(b) - mediaDate(a);
+      if (dateOrder) return dateOrder;
+      return filenameOrder.compare(a.name ?? a.id, b.name ?? b.id) || a.id.localeCompare(b.id);
+    });
 }
 
 export function monthSections<T extends DatedMedia>(items: T[]) {
