@@ -61,7 +61,7 @@ export function FileToolbar({ actions, selecting, setSelecting, selected, clearS
   const n = selected.length;
   const run = async (f: () => Promise<void>) => { setBusy(true); try { await f(); } finally { setBusy(false); } };
   return (
-    <div className="glass sticky top-2 z-30 mt-4 flex flex-nowrap items-center gap-2 overflow-x-auto rounded-xl p-2" aria-label="File actions">
+    <div className="glass sticky top-2 z-30 mt-4 flex flex-wrap items-center gap-2 rounded-xl p-2" aria-label="File actions">
       <Button size="sm" variant={selecting ? "default" : "outline"} aria-pressed={selecting} onClick={() => { if (selecting) clearSelection(); setSelecting(!selecting); }}>
         <CheckSquare className="size-4" />{selecting ? `${n} selected` : "Select"}
       </Button>
