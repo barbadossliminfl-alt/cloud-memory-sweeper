@@ -12,7 +12,7 @@ import { fmtBytes } from "@/components/app/format";
 import { SettingsPanel } from "@/components/app/SettingsPanel";
 import { TwoFactorGate } from "@/components/app/TwoFactor";
 import { groupDuplicates } from "@/lib/dedupe/engine";
-import { buildDemoLibrary, pickFolder, scanFolders, supportsFolderAccess, type FolderNode } from "@/lib/dedupe/sources";
+import { buildDemoLibrary, scanFolders, type FolderNode } from "@/lib/dedupe/sources";
 import type { DuplicateGroup, MediaItem } from "@/lib/dedupe/types";
 import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
@@ -68,7 +68,7 @@ function Index() {
   const [account, setAccount] = useState<string | null>(null);
   const [connected, setConnected] = useLibraryWindowState<SourceId[]>("connected", []);
   const [root, setRoot] = useLibraryWindowState<TreeNode | null>("root", null);
-  const [source, setSource] = useLibraryWindowState<SourceId>("source", "icloud");
+  const [source, setSource] = useLibraryWindowState<SourceId>("source", "onedrive");
   const [progress, setProgress] = useLibraryWindowState("progress", { done: 0, total: 0, current: "" });
   const [groups, setGroups] = useLibraryWindowState<DuplicateGroup[]>("groups", []);
   const [trashName, setTrashName] = useLibraryWindowState("trashName", "the Recycle Bin");
@@ -274,8 +274,8 @@ function Index() {
     setStep("review");
   };
 
-  const pick = async (id: SourceId) => {
-    if (id === "onedrive") {
+  const pick = async (_id: SourceId) => {
+    {
       const cached = libraries.get("onedrive");
       if (cached && od?.signedIn) { showOdTree(cached); return; }
       await initializeLibraryWindowOnce(async () => {});
@@ -285,27 +285,6 @@ function Index() {
       if (!st.connected) { setNeedAllow(true); return; }
       await openOneDrive();
       return;
-    }
-    if (id === "google") { toast("Google Photos is limited", { description: "Google doesn't let apps scan a whole library or delete photos." }); return; }
-    const cached = libraries.get("icloud");
-    if (cached) {
-      setRoot(cached);
-      setSource("icloud");
-      setTrashName("iCloud's Recently Deleted");
-      setStep("folders");
-      return;
-    }
-    if (!supportsFolderAccess()) { toast.error("Please open Twinly in Microsoft Edge or Chrome on Windows."); return; }
-    try {
-      toast("Choose your iCloud Photos folder", { description: "Usually Pictures › iCloud Photos › Photos." });
-      const r = await libraries.open("icloud", pickFolder);
-      setRoot(r);
-      setSource("icloud");
-      setConnected((c) => [...new Set([...c, id])]);
-      setTrashName("iCloud's Recently Deleted");
-      setStep("folders");
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") toast.error("Couldn't open that folder. Open the app in its own window and try again.");
     }
   };
 
@@ -583,7 +562,7 @@ function Index() {
         </div>
       )}
       {step === "connect" && <ConnectScreen onPick={pick} onDemo={runDemo} connected={connected} onSignInLovable={signInLovable} accountEmail={account} />}
-      {step === "folders" && root && <FolderPicker root={root} sourceName={source === "onedrive" ? "OneDrive" : "iCloud Photos"} onScan={runScan} browse={browse} browseLibrary={browse} ops={source === "onedrive" ? odOps : undefined} smartTools={source === "onedrive" ? smartTools : undefined} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
+      {step === "folders" && root && <FolderPicker root={root} sourceName="OneDrive" onScan={runScan} browse={browse} browseLibrary={browse} ops={source === "onedrive" ? odOps : undefined} smartTools={source === "onedrive" ? smartTools : undefined} onBack={() => { setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} />}
       {step === "scanning" && <ScanScreen {...progress} onCancel={scanRunning ? cancelScan : undefined} cancelling={cancelling} title={progress.current.startsWith("Found") || progress.current.startsWith("Opening") ? "Opening your OneDrive…" : undefined} />}
       {step === "review" && <ReviewScreen groups={groups} trashName={trashName} onConfirm={doDelete} onRestart={restart} />}
       {step === "done" && (

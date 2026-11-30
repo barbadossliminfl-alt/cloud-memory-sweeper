@@ -1,13 +1,11 @@
-import { Cloud, Apple, Images, Sparkles, ShieldCheck, Zap, Check } from "lucide-react";
+import { Cloud, Sparkles, ShieldCheck, Zap, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 
-export type SourceId = "onedrive" | "icloud" | "google";
+export type SourceId = "onedrive";
 
 const SOURCES: { id: SourceId; name: string; icon: typeof Cloud; blurb: string; status: "ready" | "setup" | "limited" }[] = [
-  { id: "icloud", name: "iCloud ", icon: Apple, blurb: "Only the best deserves your iCloud space.", status: "ready" },
   { id: "onedrive", name: "OneDrive", icon: Cloud, blurb: "You only get One Drive.  Make sure it's not messy, yeah?", status: "ready" },
-  { id: "google", name: "Google Photos", icon: Images, blurb: "Google only lets apps see photos you pick by hand, and never lets them delete.", status: "limited" },
 ];
 
 export function ConnectScreen({ onPick, onDemo, connected, onSignInLovable, accountEmail }: { onPick: (id: SourceId) => void; onDemo: () => void; connected: SourceId[]; onSignInLovable: () => void; accountEmail: string | null }) {
@@ -21,11 +19,11 @@ export function ConnectScreen({ onPick, onDemo, connected, onSignInLovable, acco
           Clear the clutter.<br /><span className="text-gradient">Keep the best shot.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">
-          Connect your photo library. Cloud Breeze finds duplicate photos and videos, picks the best one in each set, and lets you clean up in one click.
+          Connect your OneDrive. Cloud Breeze finds duplicate photos and videos, picks the best one in each set, and lets you clean up in one click.
         </p>
       </div>
 
-      <div className="mt-12 grid gap-4 md:grid-cols-3">
+      <div className="mx-auto mt-12 grid max-w-md gap-4">
         {SOURCES.map((s, i) => {
           const isOn = connected.includes(s.id);
           return (

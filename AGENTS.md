@@ -56,3 +56,4 @@ use the editor.
 - Entire Library resolves place names in the background via src/lib/place-lookup.ts (same grid cells, cache and 1 req/s limit as Locations), and geotagged files index "location/place/gps" plus coordinates, so place searches work without opening Smart Tools.
 - Microsoft sign-in re-reads real session state on each OneDrive click, renews once on auth errors, then clears the dead session locally (src/lib/auth-errors.ts); prevents stuck "Couldn't open OneDrive"/popup loops.
 - OneDrive permission handoff: the return page also posts via BroadcastChannel + localStorage ("cb-od-oauth") and the app finishes a stored result on load; Microsoft pages can sever window.opener (esp. on phones), which made approvals vanish silently.
+- OneDrive is the only media source (iCloud/Google removed for focus).
