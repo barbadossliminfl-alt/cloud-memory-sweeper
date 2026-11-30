@@ -16,4 +16,8 @@ describe("media search", () => {
     expect(placeFor(25.8, -80.13, names)).toBe("Miami, Florida, United States");
     expect(placeFor(25.8, 80.13, names)).toBe("");
   });
+  it("finds geotagged files by location words and coordinates, not files without GPS", () => {
+    for (const q of ["location", "place", "gps", "25.80", "-80.13", "80.13w"]) expect(matchesSearch(photo, q, {})).toBe(true);
+    expect(matchesSearch({ name: "plain.jpg", kind: "image" }, "location", {})).toBe(false);
+  });
 });

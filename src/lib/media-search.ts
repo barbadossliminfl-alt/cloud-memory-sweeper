@@ -1,4 +1,4 @@
-import { placeLookupKey } from "./place-names";
+import { placeLookupKey, validLocation } from "./place-names";
 
 export interface SearchableMedia {
   name: string;
@@ -22,7 +22,7 @@ const KIND_WORDS: Record<string, string> = {
 let placeCache: Record<string, string> | null = null;
 let placeCacheAt = 0;
 /** Place names already looked up in the Locations tab (saved on this PC). */
-function placeNames(): Record<string, string> {
+export function placeNames(): Record<string, string> {
   if (typeof localStorage === "undefined") return {};
   if (placeCache && Date.now() - placeCacheAt < 5000) return placeCache;
   try { placeCache = JSON.parse(localStorage.getItem("cb-place-names-v3") ?? "{}") as Record<string, string>; }
@@ -31,11 +31,23 @@ function placeNames(): Record<string, string> {
   return placeCache;
 }
 
+/** Saves a looked-up place name on this PC so every search sees it straight away. */
+export function rememberPlaceName(key: string, name: string) {
+  const next = { ...placeNames(), [key]: name };
+  placeCache = next;
+  placeCacheAt = Date.now();
+  try { localStorage.setItem("cb-place-names-v3", JSON.stringify(next)); } catch { /* names still work this session */ }
+}
+
+/** Centre of the ~25 km grid cell a GPS point falls in (shared with the Locations tab). */
+export function cellCentre(lat: number, lon: number, cellDeg = 0.25) {
+  return { lat: (Math.floor(lat / cellDeg) + 0.5) * cellDeg, lon: (Math.floor(lon / cellDeg) + 0.5) * cellDeg };
+}
+
 /** Place name for a GPS point using the same ~25 km grid cells as the Locations tab. */
 export function placeFor(lat?: number, lon?: number, names = placeNames(), cellDeg = 0.25): string {
   if (lat === undefined || lon === undefined || !Number.isFinite(lat) || !Number.isFinite(lon)) return "";
-  const p = { lat: (Math.floor(lat / cellDeg) + 0.5) * cellDeg, lon: (Math.floor(lon / cellDeg) + 0.5) * cellDeg };
-  return names[placeLookupKey(p)] ?? "";
+  return names[placeLookupKey(cellCentre(lat, lon, cellDeg))] ?? "";
 }
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
@@ -48,7 +60,11 @@ function baseText(m: SearchableMedia): string {
   const t = m.capturedAt ?? m.createdAt ?? m.modified;
   const d = t ? new Date(t) : null;
   const date = d ? `${d.getFullYear()} ${MONTHS[d.getMonth()]}` : "";
-  hit = [m.name, ext, KIND_WORDS[m.kind ?? ""] ?? "", m.path, m.folderPath, m.camera, date].filter(Boolean).join(" ").toLowerCase();
+  // Geotagged files answer to "location", "place", "gps" and their coordinates (e.g. 25.80 -80.13, 25.80n 80.13w).
+  const geo = validLocation(m.lat, m.lon)
+    ? `location place gps geotag geotagged ${m.lat!.toFixed(2)} ${m.lon!.toFixed(2)} ${Math.abs(m.lat!).toFixed(2)}${m.lat! >= 0 ? "n" : "s"} ${Math.abs(m.lon!).toFixed(2)}${m.lon! >= 0 ? "e" : "w"}`
+    : "";
+  hit = [m.name, ext, KIND_WORDS[m.kind ?? ""] ?? "", m.path, m.folderPath, m.camera, date, geo].filter(Boolean).join(" ").toLowerCase();
   baseCache.set(m, hit);
   return hit;
 }

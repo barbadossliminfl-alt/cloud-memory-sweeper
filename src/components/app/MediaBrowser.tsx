@@ -11,6 +11,7 @@ import { filterLibrary, monthSections, type LibraryKind } from "@/lib/media-libr
 import { MediaThumbnail } from "./MediaThumbnail";
 import { SearchBar, useSearchQuery } from "./SearchBar";
 import { searchMedia } from "@/lib/media-search";
+import { lookupPlaces } from "@/lib/place-lookup";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { ScanFace, Scissors, Copy, ClipboardPaste, Trash2, Info } from "lucide-react";
 import { ConfirmTrash } from "./FileActions";
@@ -39,7 +40,16 @@ export function MediaBrowser({ title, load, onBack, subfolders, onOpenSubfolder,
   // Sort once per library/filter change; searching only filters the already-sorted list.
   const sorted = useMemo(() => filterLibrary(items ?? [], kind), [items, kind]);
   const deferredQuery = useSearchQuery(query);
-  const filtered = useMemo(() => searchMedia(sorted, deferredQuery), [sorted, deferredQuery]);
+  // Place names resolve in the background so city/country searches work without opening Locations.
+  const [placesFound, setPlacesFound] = useState(0);
+  useEffect(() => {
+    if (!items?.length) return;
+    const ac = new AbortController();
+    void lookupPlaces(items, () => setPlacesFound((n) => n + 1), ac.signal);
+    return () => ac.abort();
+  }, [items]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const filtered = useMemo(() => searchMedia(sorted, deferredQuery), [sorted, deferredQuery, deferredQuery.trim() ? placesFound : 0]);
   // Library mode: each month is its own page, chosen with year/month dropdowns.
   const months = useMemo(() => library ? monthSections(filtered) : [], [filtered, library]);
   const [pageKey, setPageKey] = useState<string | null>(null);
