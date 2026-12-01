@@ -11,7 +11,8 @@ export function ConnectScreen({ onPick, onDemo, connected, accountEmail }: { onP
           Clear the clutter.<br /><span className="text-gradient">Keep the best shot.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">
-          Connect OneDrive. Cloud Breeze finds duplicate media, keeps the best, you trashes the rest.
+          Connect OneDrive. Cloud Breeze finds duplicate media, 
+keeps the best, you trashe the rest.
         </p>
       </div>
 
