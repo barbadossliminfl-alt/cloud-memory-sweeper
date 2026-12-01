@@ -57,4 +57,3 @@ use the editor.
 - Microsoft sign-in re-reads real session state on each OneDrive click, renews once on auth errors, then clears the dead session locally (src/lib/auth-errors.ts); prevents stuck "Couldn't open OneDrive"/popup loops.
 - OneDrive permission handoff: the return page also posts via BroadcastChannel + localStorage ("cb-od-oauth") and the app finishes a stored result on load; Microsoft pages can sever window.opener (esp. on phones), which made approvals vanish silently.
 - OneDrive is the only media source (iCloud/Google removed for focus).
-- Private-folder AES-256-GCM runs in the browser with a PIN-derived, never-stored key; names live in an encrypted manifest, so encrypted folders refuse PIN reset.
