@@ -579,7 +579,7 @@ function Index() {
           </div>
         </div>
       )}
-      <footer className="mt-auto w-full px-6 py-6 text-center">
+      <footer className="mt-auto w-full px-6 pb-16 pt-6 text-center">
         <Link to="/privacy" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">Privacy policy</Link>
       </footer>
     </main>
