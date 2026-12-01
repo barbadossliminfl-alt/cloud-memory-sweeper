@@ -1,6 +1,5 @@
 import { Cloud, Sparkles, ShieldCheck, Zap, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 
 export type SourceId = "onedrive";
 
@@ -8,7 +7,7 @@ const SOURCES: { id: SourceId; name: string; icon: typeof Cloud; blurb: string; 
   { id: "onedrive", name: "OneDrive", icon: Cloud, blurb: "You only get One Drive.  Make sure it's not messy, yeah?", status: "ready" },
 ];
 
-export function ConnectScreen({ onPick, onDemo, connected, onSignInLovable, accountEmail }: { onPick: (id: SourceId) => void; onDemo: () => void; connected: SourceId[]; onSignInLovable: () => void; accountEmail: string | null }) {
+export function ConnectScreen({ onPick, onDemo, connected, accountEmail }: { onPick: (id: SourceId) => void; onDemo: () => void; connected: SourceId[]; onSignInLovable: () => void; accountEmail: string | null }) {
   return (
     <div className="mx-auto max-w-5xl px-6 pb-20 pt-16">
       <div className="animate-rise text-center">
@@ -63,23 +62,13 @@ export function ConnectScreen({ onPick, onDemo, connected, onSignInLovable, acco
           <span className="inline-flex items-center gap-1.5"><ShieldCheck className="size-3.5 text-keep" />Nothing is deleted without your OK</span>
         </div>
 
-        <div className="flex w-full max-w-sm flex-col items-center gap-2 border-t border-border/60 pt-6">
-          {accountEmail ? (
+        {accountEmail && (
+          <div className="flex w-full max-w-sm flex-col items-center gap-2 border-t border-border/60 pt-6">
             <p className="text-sm text-muted-foreground">
               Signed in as <span className="font-medium text-foreground">{accountEmail}</span>
             </p>
-          ) : (
-            <>
-              <Button type="button" variant="outline" size="lg" onClick={onSignInLovable}>
-                <LovableMark />
-                Continue with Lovable
-              </Button>
-              <p className="max-w-xs text-center text-xs text-muted-foreground">
-                Use your Lovable account for Cloud Breeze. OneDrive still asks you to confirm Microsoft.
-              </p>
-            </>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
