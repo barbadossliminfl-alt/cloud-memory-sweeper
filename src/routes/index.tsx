@@ -523,8 +523,8 @@ function Index() {
 
   return (
     <main className="min-h-screen">
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <div className="flex items-center gap-1">
+      <header className="mx-auto grid max-w-6xl grid-cols-[1fr_auto_1fr] items-start gap-y-2 px-6 py-5">
+        <div className="col-start-1 row-start-1 flex items-center gap-1">
           <Button variant="ghost" size="icon" aria-label="Minimize window" title="Minimize" className="size-8 rounded-full text-muted-foreground" onClick={() => setMinimized(true)}>
             <Minus className="size-4" />
           </Button>
@@ -539,11 +539,11 @@ function Index() {
             <X className="size-4" />
           </Button>
         </div>
-        <Button variant="ghost" onClick={() => { setGroups([]); setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} className="flex items-center gap-2.5">
-          <img src={cloudBreezeLogo.url} alt="" className="h-9 w-12 shrink-0 object-contain" />
-          <span className="font-display text-lg font-semibold">Cloud Breeze</span>
+        <Button variant="ghost" onClick={() => { setGroups([]); setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} className="col-span-3 col-start-1 row-start-2 flex h-auto flex-col items-center justify-self-center gap-3 px-4 py-2">
+          <img src={cloudBreezeLogo.url} alt="" className="h-24 w-36 shrink-0 object-contain" />
+          <span className="text-center font-display text-2xl font-semibold">Cloud Breeze</span>
         </Button>
-        <Button variant="ghost" size="icon" aria-label="Settings" className="rounded-full" onClick={() => setSettingsOpen(true)}>
+        <Button variant="ghost" size="icon" aria-label="Settings" className="col-start-3 row-start-1 justify-self-end rounded-full" onClick={() => setSettingsOpen(true)}>
           <Settings className="size-5" />
         </Button>
       </header>
