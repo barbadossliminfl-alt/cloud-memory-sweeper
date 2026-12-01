@@ -523,8 +523,8 @@ function Index() {
 
   return (
     <main className="flex min-h-screen flex-col">
-      <header className="mx-auto grid max-w-6xl grid-cols-[1fr_auto_1fr] items-start gap-y-2 px-6 py-5">
-        <div className="col-start-1 row-start-1 flex items-center gap-1">
+      <header className="mx-auto grid w-full max-w-6xl grid-cols-[1fr_auto_1fr] items-start gap-y-2 px-6 py-5">
+        <div className="col-start-3 row-start-1 flex items-center justify-self-end gap-1">
           <Button variant="ghost" size="icon" aria-label="Minimize window" title="Minimize" className="size-8 rounded-full text-muted-foreground" onClick={() => setMinimized(true)}>
             <Minus className="size-4" />
           </Button>
@@ -543,7 +543,7 @@ function Index() {
           <img src={cloudBreezeLogo.url} alt="" className="h-24 w-36 shrink-0 object-contain" />
           <span className="text-center font-display text-2xl font-semibold">Cloud Breeze</span>
         </Button>
-        <Button variant="ghost" size="icon" aria-label="Settings" className="col-start-3 row-start-1 justify-self-end rounded-full" onClick={() => setSettingsOpen(true)}>
+        <Button variant="ghost" size="icon" aria-label="Settings" className="col-start-1 row-start-1 justify-self-start rounded-full" onClick={() => setSettingsOpen(true)}>
           <Settings className="size-5" />
         </Button>
       </header>
