@@ -1,9 +1,22 @@
 {
-  "name": "Twinly — Duplicate Photo Cleaner",
-  "short_name": "Twinly",
+  "name": "Cloud Breeze \u2014 OneDrive Media Management",
+  "short_name": "Cloud Breeze",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#14181f",
   "theme_color": "#14181f",
-  "icons": [{ "src": "/favicon.ico", "sizes": "64x64", "type": "image/x-icon" }]
+  "icons": [
+    {
+      "src": "/__l5e/assets-v1/dedaee84-f252-4787-aed4-c42ff4b38443/cloud-breeze-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/__l5e/assets-v1/6d96e76a-5c12-4d4d-a15e-0076e6b567bf/cloud-breeze-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }

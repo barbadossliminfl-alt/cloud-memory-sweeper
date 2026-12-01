@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LocationCheckRouteImport } from './routes/location-check'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ApiOauthOnedriveReturnRouteImport } from './routes/api/oauth/onedrive/return'
 import { Route as ApiOnedriveContentIdRouteImport } from './routes/api/onedrive/content.$id'
 import { Route as ApiOnedrivePreviewIdRouteImport } from './routes/api/onedrive/preview.$id'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const LocationCheckRoute = LocationCheckRouteImport.update({
   id: '/location-check',
   path: '/location-check',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiOauthOnedriveReturnRoute = ApiOauthOnedriveReturnRouteImport.update({
@@ -50,6 +56,7 @@ const ApiOnedriveThumbIdRoute = ApiOnedriveThumbIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/location-check': typeof LocationCheckRoute
+  '/privacy': typeof PrivacyRoute
   '/api/oauth/onedrive/return': typeof ApiOauthOnedriveReturnRoute
   '/api/onedrive/content/$id': typeof ApiOnedriveContentIdRoute
   '/api/onedrive/preview/$id': typeof ApiOnedrivePreviewIdRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/location-check': typeof LocationCheckRoute
+  '/privacy': typeof PrivacyRoute
   '/api/oauth/onedrive/return': typeof ApiOauthOnedriveReturnRoute
   '/api/onedrive/content/$id': typeof ApiOnedriveContentIdRoute
   '/api/onedrive/preview/$id': typeof ApiOnedrivePreviewIdRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/location-check': typeof LocationCheckRoute
+  '/privacy': typeof PrivacyRoute
   '/api/oauth/onedrive/return': typeof ApiOauthOnedriveReturnRoute
   '/api/onedrive/content/$id': typeof ApiOnedriveContentIdRoute
   '/api/onedrive/preview/$id': typeof ApiOnedrivePreviewIdRoute
@@ -77,6 +86,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/location-check'
+    | '/privacy'
     | '/api/oauth/onedrive/return'
     | '/api/onedrive/content/$id'
     | '/api/onedrive/preview/$id'
@@ -85,6 +95,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/location-check'
+    | '/privacy'
     | '/api/oauth/onedrive/return'
     | '/api/onedrive/content/$id'
     | '/api/onedrive/preview/$id'
@@ -93,6 +104,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/location-check'
+    | '/privacy'
     | '/api/oauth/onedrive/return'
     | '/api/onedrive/content/$id'
     | '/api/onedrive/preview/$id'
@@ -102,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LocationCheckRoute: typeof LocationCheckRoute
+  PrivacyRoute: typeof PrivacyRoute
   ApiOauthOnedriveReturnRoute: typeof ApiOauthOnedriveReturnRoute
   ApiOnedriveContentIdRoute: typeof ApiOnedriveContentIdRoute
   ApiOnedrivePreviewIdRoute: typeof ApiOnedrivePreviewIdRoute
@@ -122,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/location-check'
       fullPath: '/location-check'
       preLoaderRoute: typeof LocationCheckRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/oauth/onedrive/return': {
@@ -158,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LocationCheckRoute: LocationCheckRoute,
+  PrivacyRoute: PrivacyRoute,
   ApiOauthOnedriveReturnRoute: ApiOauthOnedriveReturnRoute,
   ApiOnedriveContentIdRoute: ApiOnedriveContentIdRoute,
   ApiOnedrivePreviewIdRoute: ApiOnedrivePreviewIdRoute,

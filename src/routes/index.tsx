@@ -1,8 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { createClientOnlyFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, Settings, Minus, Square, X } from "lucide-react";
+import { CheckCircle2, Settings, Minus, Square, X } from "lucide-react";
+import cloudBreezeLogo from "@/assets/cloud-breeze-logo.png.asset.json";
 import { Button } from "@/components/ui/button";
 import { ConnectScreen, type SourceId } from "@/components/app/ConnectScreen";
 import { FolderPicker } from "@/components/app/FolderPicker";
@@ -512,7 +513,7 @@ function Index() {
     return (
       <main className="flex min-h-screen items-start justify-center pt-6">
         <div className="glass flex items-center gap-3 rounded-full px-5 py-2.5">
-          <span className="grid size-7 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-3.5" /></span>
+          <img src={cloudBreezeLogo.url} alt="" className="h-7 w-10 object-contain" />
           <span className="font-display text-sm font-semibold">Cloud Breeze</span>
           <Button variant="ghost" size="sm" className="rounded-full" onClick={() => setMinimized(false)}>Restore</Button>
         </div>
@@ -539,13 +540,16 @@ function Index() {
           </Button>
         </div>
         <Button variant="ghost" onClick={() => { setGroups([]); setStep("connect"); sessionStorage.removeItem("cb-od-open"); }} className="flex items-center gap-2.5">
-          <span className="grid size-8 place-items-center rounded-lg bg-gradient-primary text-primary-foreground"><Copy className="size-4" /></span>
+          <img src={cloudBreezeLogo.url} alt="" className="h-9 w-12 shrink-0 object-contain" />
           <span className="font-display text-lg font-semibold">Cloud Breeze</span>
         </Button>
         <Button variant="ghost" size="icon" aria-label="Settings" className="rounded-full" onClick={() => setSettingsOpen(true)}>
           <Settings className="size-5" />
         </Button>
       </header>
+      <div className="mx-auto max-w-6xl px-6 text-right">
+        <Link to="/privacy" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">Privacy policy</Link>
+      </div>
       <SettingsPanel open={settingsOpen} onOpenChange={setSettingsOpen} oneDriveSignedIn={connected.includes("onedrive") || !!od?.signedIn} onLogoutOneDrive={logoutOneDrive} />
       <TwoFactorGate />
 
