@@ -7,7 +7,7 @@ export function ConnectScreen({ onPick, onDemo, connected, accountEmail }: { onP
   return (
     <div className="mx-auto max-w-5xl px-6 pb-20 pt-16">
       <div className="animate-rise text-center">
-        <h1 className="text-5xl font-bold md:text-6xl">
+        <h1 className="text-3xl font-bold md:text-5xl">
           Clear the clutter.<br /><span className="text-gradient">Keep the best shot.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">
