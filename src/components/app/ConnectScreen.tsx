@@ -12,7 +12,7 @@ export function ConnectScreen({ onPick, onDemo, connected, accountEmail }: { onP
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">
           Connect OneDrive. Cloud Breeze finds duplicate media, 
-keeps the best, you trashe the rest.
+keeps the best, you trash the rest.
         </p>
       </div>
 
