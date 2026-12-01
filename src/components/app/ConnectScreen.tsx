@@ -3,10 +3,6 @@ import { Button } from "@/components/ui/button";
 
 export type SourceId = "onedrive";
 
-const SOURCES: { id: SourceId; name: string; icon: typeof Cloud; blurb: string; status: "ready" | "setup" | "limited" }[] = [
-  { id: "onedrive", name: "OneDrive", icon: Cloud, blurb: "You only get One Drive.  Make sure it's not messy, yeah?", status: "ready" },
-];
-
 export function ConnectScreen({ onPick, onDemo, connected, accountEmail }: { onPick: (id: SourceId) => void; onDemo: () => void; connected: SourceId[]; onSignInLovable: () => void; accountEmail: string | null }) {
   return (
     <div className="mx-auto max-w-5xl px-6 pb-20 pt-16">
@@ -22,35 +18,11 @@ export function ConnectScreen({ onPick, onDemo, connected, accountEmail }: { onP
         </p>
       </div>
 
-      <div className="mx-auto mt-12 grid max-w-md gap-4">
-        {SOURCES.map((s, i) => {
-          const isOn = connected.includes(s.id);
-          return (
-            <button
-              key={s.id}
-              onClick={() => onPick(s.id)}
-              style={{ animationDelay: `${120 + i * 80}ms` }}
-              className="group animate-rise glass relative flex flex-col rounded-2xl p-6 text-left transition-all hover:-translate-y-1 hover:border-primary/40"
-            >
-              <div className="mb-5 flex items-center justify-between">
-                <div className="grid size-12 place-items-center rounded-xl bg-secondary text-primary transition-colors group-hover:bg-gradient-primary group-hover:text-primary-foreground">
-                  <s.icon className="size-6" />
-                </div>
-                {isOn ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-keep/15 px-2.5 py-1 text-xs font-medium text-keep"><Check className="size-3" />Connected</span>
-                ) : s.status === "ready" ? (
-                  <span className="rounded-full bg-primary/15 px-2.5 py-1 text-xs font-medium text-primary">Ready</span>
-                ) : s.status === "setup" ? (
-                  <span className="rounded-full bg-secondary px-2.5 py-1 text-xs text-muted-foreground">Coming next</span>
-                ) : (
-                  <span className="rounded-full bg-secondary px-2.5 py-1 text-xs text-muted-foreground">Limited by Google</span>
-                )}
-              </div>
-              <h3 className="text-lg font-semibold">{s.name}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{s.blurb}</p>
-            </button>
-          );
-        })}
+      <div className="mt-8 flex justify-center">
+        <Button variant="default" size="default" onClick={() => onPick("onedrive")}>
+          {connected.includes("onedrive") ? <Check /> : <Cloud />}
+          Connect to Onedrive
+        </Button>
       </div>
 
       <div className="mt-10 flex flex-col items-center gap-6">
