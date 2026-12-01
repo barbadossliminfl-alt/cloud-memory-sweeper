@@ -522,7 +522,7 @@ function Index() {
   }
 
   return (
-    <main className="min-h-screen">
+    <main className="flex min-h-screen flex-col">
       <header className="mx-auto grid max-w-6xl grid-cols-[1fr_auto_1fr] items-start gap-y-2 px-6 py-5">
         <div className="col-start-1 row-start-1 flex items-center gap-1">
           <Button variant="ghost" size="icon" aria-label="Minimize window" title="Minimize" className="size-8 rounded-full text-muted-foreground" onClick={() => setMinimized(true)}>
@@ -547,9 +547,6 @@ function Index() {
           <Settings className="size-5" />
         </Button>
       </header>
-      <div className="mx-auto max-w-6xl px-6 text-right">
-        <Link to="/privacy" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">Privacy policy</Link>
-      </div>
       <SettingsPanel open={settingsOpen} onOpenChange={setSettingsOpen} oneDriveSignedIn={connected.includes("onedrive") || !!od?.signedIn} onLogoutOneDrive={logoutOneDrive} />
       <TwoFactorGate />
 
@@ -582,6 +579,9 @@ function Index() {
           </div>
         </div>
       )}
+      <footer className="mt-auto w-full px-6 py-6 text-center">
+        <Link to="/privacy" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">Privacy policy</Link>
+      </footer>
     </main>
   );
 }
