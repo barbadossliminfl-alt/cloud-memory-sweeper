@@ -543,9 +543,9 @@ function Index() {
           <img src={cloudBreezeLogo.url} alt="" className="h-24 w-36 shrink-0 object-contain" />
           <span className="text-center font-display text-2xl font-semibold">Cloud Breeze</span>
         </Button>
-        <Button variant="ghost" size="icon" aria-label="Settings" className="col-start-1 row-start-1 justify-self-start rounded-full" onClick={() => setSettingsOpen(true)}>
+        {step !== "connect" && <Button variant="ghost" size="icon" aria-label="Settings" className="col-start-1 row-start-1 justify-self-start rounded-full" onClick={() => setSettingsOpen(true)}>
           <Settings className="size-5" />
-        </Button>
+        </Button>}
       </header>
       <SettingsPanel open={settingsOpen} onOpenChange={setSettingsOpen} oneDriveSignedIn={connected.includes("onedrive") || !!od?.signedIn} onLogoutOneDrive={logoutOneDrive} />
       <TwoFactorGate />

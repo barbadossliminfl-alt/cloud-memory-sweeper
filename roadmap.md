@@ -1,4 +1,5 @@
 # Cloud Breeze roadmap
+- [x] Show Settings only inside the app, not on the connection screen; verified hidden at entry and opening in the sample flow.
 - [x] Replace the logo and align the app name, favicon, and 192/512 installation icons; desktop/mobile preview verified.
 - [x] Add the public privacy policy with a home link and the publisher's public privacy email.
 - [ ] Publish the app to provide a permanent privacy policy URL for Store submission — awaiting the owner's publication request.
