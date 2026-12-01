@@ -5,7 +5,7 @@ export type SourceId = "onedrive";
 
 export function ConnectScreen({ onPick, onDemo, connected, accountEmail }: { onPick: (id: SourceId) => void; onDemo: () => void; connected: SourceId[]; onSignInLovable: () => void; accountEmail: string | null }) {
   return (
-    <div className="mx-auto max-w-5xl px-6 pb-20 pt-16">
+    <div className="mx-auto max-w-5xl px-6 pb-20 pt-6">
       <div className="animate-rise text-center">
         <h1 className="text-3xl font-bold md:text-5xl">
           Clear the clutter.<br /><span className="text-gradient">Keep the best shot.</span>
