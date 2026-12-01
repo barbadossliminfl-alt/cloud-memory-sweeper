@@ -5,6 +5,8 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { NewFolderDialog, ConfirmTrash, NewPrivateFolderDialog, UnlockDialog } from "./FileActions";
 import { ResetPinDialog } from "./ResetPinDialog";
 import { RecoveryKeyDialog } from "./RecoveryKeyDialog";
+import { EncryptFolderDialog, EncryptPromptDialog } from "./EncryptDialogs";
+import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 /** Cloud file operations the folder tree can perform; the owner updates the tree after each. */
@@ -21,7 +23,11 @@ export interface TreeFileOps<T> {
   /** PIN-protected folders. */
   isPrivate?: (folder: T) => boolean;
   /** Create/reset resolve to the folder's new one-time recovery key. */
-  createPrivateFolder?: (parent: T, name: string, pin: string) => Promise<string>;
+  createPrivateFolder?: (parent: T, name: string, pin: string) => Promise<{ recoveryKey: string; folder: T }>;
+  /** AES-encrypted private folders (no PIN recovery). */
+  isEncrypted?: (folder: T) => boolean;
+  encryptFolder?: (folder: T, pin: string, onProgress: (done: number, total: number) => void) => Promise<void>;
+  browseEncrypted?: (folder: T, pin: string) => Promise<BrowseItem[]>;
   unlock?: (folder: T, pin: string) => Promise<boolean>;
   resetPin?: (folder: T, pin: string) => Promise<string>;
   resetPinWithKey?: (folder: T, key: string, pin: string) => Promise<string>;
@@ -49,6 +55,20 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
   const [unlocking, setUnlocking] = useState<T | null>(null);
   const [resetting, setResetting] = useState<T | null>(null);
   const isPriv = (n: TreeNode) => !!ops?.isPrivate?.(n as T);
+  const isEnc = (n: TreeNode) => !!ops?.isEncrypted?.(n as T);
+  // PINs of unlocked encrypted folders stay in memory only, to derive their AES key while open.
+  const [pins, setPins] = useState<Map<string, string>>(() => new Map());
+  const [created, setCreated] = useState<{ folder: T; pin: string; key: string } | null>(null);
+  const [encrypting, setEncrypting] = useState<T | null>(null);
+  const runEncrypt = async (f: T, pin: string) => {
+    if (!ops?.encryptFolder) return;
+    const id = toast.loading(`Encrypting ${f.name}…`);
+    try {
+      await ops.encryptFolder(f, pin, (d, t) => toast.loading(`Encrypting ${f.name}… ${d} of ${t}`, { id }));
+      setPins((m) => new Map(m).set(f.path, pin));
+      toast.success(`${f.name} is encrypted`, { id });
+    } catch (e) { toast.error((e as Error).message || "Couldn't encrypt the folder.", { id }); throw e; }
+  };
   const locked = (n: TreeNode) => isPriv(n) && !unlocked.has(n.path);
   const lockedPaths = all.filter(locked).map((n) => n.path);
   const hidden = (n: TreeNode) => lockedPaths.some((p) => n.path === p || n.path.startsWith(p + "/"));
@@ -102,7 +122,14 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
     onNewFolder: (name: string) => attempt(() => ops.createFolder(dest, name), `Created ${name}`),
     onRename: ops.renameFile,
   };
-  const loadViewing = useCallback(() => (viewing && browse ? browse(viewing) : Promise.resolve([])), [viewing, browse]);
+  const viewingPin = viewing ? pins.get(viewing.path) : undefined;
+  const viewingEnc = !!viewing && isEnc(viewing) && !!viewingPin && !!ops?.browseEncrypted;
+  const loadViewing = useCallback(async () => {
+    if (!viewing) return [];
+    if (viewingEnc) { const plain = browse ? await browse(viewing) : []; return [...await ops!.browseEncrypted!(viewing, viewingPin!), ...plain]; }
+    return browse ? browse(viewing) : [];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewing, browse, viewingEnc, viewingPin]);
   const libraryCache = useMemo(() => ({ pending: undefined as Promise<BrowseItem[]> | undefined }), [root, browse, browseLibrary]);
   const loadLibrary = useCallback(async () => {
     if (!browse) return [];
@@ -131,7 +158,8 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
               {ops.createPrivateFolder && !locked(n) && <Item onSelect={() => setPrivateIn(n as T)}>New private folder (PIN)</Item>}
               {isPriv(n) && (locked(n)
                 ? <Item onSelect={() => setUnlocking(n as T)}>Unlock with PIN</Item>
-                : <Item onSelect={() => setUnlocked((u) => { const x = new Set(u); x.delete(n.path); return x; })}>Lock folder</Item>)}
+                : <Item onSelect={() => { setUnlocked((u) => { const x = new Set(u); x.delete(n.path); return x; }); setPins((m) => { const x = new Map(m); x.delete(n.path); return x; }); }}>Lock folder</Item>)}
+              {ops.encryptFolder && isPriv(n) && (!isEnc(n) || n.count > 0) && <Item onSelect={() => setEncrypting(n as T)}>Encrypt Folder</Item>}
               {clip && <Item onSelect={() => void pasteInto(n as T).catch(() => {})}>Paste {clip.ids.length} here</Item>}
               {ops.pasteFolder && n.path !== root.path && <Item onSelect={() => { setFolderClip({ mode: "cut", folder: n as T }); toast(`${n.name} cut — right-click a folder to paste`); }}>Cut folder</Item>}
               {ops.pasteFolder && n.path !== root.path && <Item onSelect={() => { setFolderClip({ mode: "copy", folder: n as T }); toast(`${n.name} copied — right-click a folder to paste`); }}>Copy folder</Item>}
@@ -154,7 +182,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
             <ChevronRight className="size-4" />
           </button>
           <Checkbox checked={state} onCheckedChange={(v) => toggle(n, v === true)} />
-          {isPriv(n) ? (locked(n) ? <Lock className="size-4 text-primary" aria-label="Locked private folder" /> : <LockOpen className="size-4 text-primary" aria-label="Unlocked private folder" />) : isOpen ? <FolderOpen className="size-4 text-primary" /> : <Folder className="size-4 text-primary" />}
+          {isPriv(n) ? (locked(n) ? <Lock className="size-4 text-primary" aria-label="Locked private folder" /> : <LockOpen className="size-4 text-primary" aria-label="Unlocked private folder" />) : null}{isEnc(n) && <ShieldCheck className="size-4 text-keep" aria-label="Encrypted folder" />}{isPriv(n) ? null : isOpen ? <FolderOpen className="size-4 text-primary" /> : <Folder className="size-4 text-primary" />}
           {browse && (n.count > 0 || n.children.length > 0 || isPriv(n))
             ? <button onClick={() => openFolder(n as T)} className="flex-1 truncate text-left text-sm hover:text-primary hover:underline" title="Open folder">{n.name}</button>
             : <span className="flex-1 truncate text-sm">{n.name}</span>}
@@ -182,7 +210,7 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
       load={loadViewing}
       onBack={() => setStack((s) => s.slice(0, -1))}
       subfolders={viewing.children.filter((c) => !locked(c)).map((c) => ({ key: c.path, name: c.name, count: c.total }))}
-      actions={fileActions(viewing)}
+      actions={viewingEnc ? undefined : fileActions(viewing)}
       onOpenSubfolder={(key) => { const c = viewing.children.find((x) => x.path === key); if (c) setStack((s) => [...s, c as T]); }}
     />
   );
@@ -231,10 +259,10 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
         })() : <Row n={root} depth={0} />}
       </div>}
       {ops && <>
-        {ops.createPrivateFolder && <NewPrivateFolderDialog open={!!privateIn} onOpenChange={(o) => !o && setPrivateIn(null)} onCreate={async (name, pin) => { const p = privateIn; if (p) { await attempt(async () => { setRecovery({ folder: name, key: await ops.createPrivateFolder!(p, name, pin) }); }, `Created private folder ${name}`); setOpen((o) => new Set([...o, p.path])); } }} />}
-        {ops.unlock && <UnlockDialog folder={unlocking?.name ?? null} onOpenChange={(o) => !o && setUnlocking(null)} onResetPin={ops.resetPin ? () => { const f = unlocking; setUnlocking(null); setResetting(f); } : undefined} onUnlock={async (pin) => {
+        {ops.createPrivateFolder && <NewPrivateFolderDialog open={!!privateIn} onOpenChange={(o) => !o && setPrivateIn(null)} onCreate={async (name, pin) => { const p = privateIn; if (p) { await attempt(async () => { const r = await ops.createPrivateFolder!(p, name, pin); if (ops.encryptFolder) setCreated({ folder: r.folder, pin, key: r.recoveryKey }); else setRecovery({ folder: name, key: r.recoveryKey }); }, `Created private folder ${name}`); setOpen((o) => new Set([...o, p.path])); } }} />}
+        {ops.unlock && <UnlockDialog folder={unlocking?.name ?? null} onOpenChange={(o) => !o && setUnlocking(null)} onResetPin={ops.resetPin && !(unlocking && isEnc(unlocking)) ? () => { const f = unlocking; setUnlocking(null); setResetting(f); } : undefined} onUnlock={async (pin) => {
           const f = unlocking; if (!f) return false;
-          try { const ok = await ops.unlock!(f, pin); if (ok) { setUnlocked((u) => new Set([...u, f.path])); toast.success(`${f.name} unlocked`); } return ok; }
+          try { const ok = await ops.unlock!(f, pin); if (ok) { setUnlocked((u) => new Set([...u, f.path])); setPins((m) => new Map(m).set(f.path, pin)); toast.success(`${f.name} unlocked`); } return ok; }
           catch (e) { toast.error((e as Error).message || "Couldn't check the PIN."); return false; }
         }} />}
         {ops.resetPin && <ResetPinDialog folder={resetting?.name ?? null} onOpenChange={(o) => !o && setResetting(null)} onReset={async (pin) => {
@@ -245,6 +273,12 @@ export function FolderPicker<T extends TreeNode>({ root, onScan, onBack, browse,
           await attempt(async () => { setRecovery({ folder: f.name, key: await ops.resetPinWithKey!(f, key, pin) }); }, `PIN reset for ${f.name}`);
         } : undefined} />}
         <RecoveryKeyDialog value={recovery} onDone={() => setRecovery(null)} />
+        <EncryptPromptDialog folder={created?.folder.name ?? null}
+          onYes={() => { const c = created; setCreated(null); if (c) { setUnlocked((u) => new Set([...u, c.folder.path])); void runEncrypt(c.folder, c.pin).catch(() => setRecovery({ folder: c.folder.name, key: c.key })); } }}
+          onLater={() => { const c = created; setCreated(null); if (c) setRecovery({ folder: c.folder.name, key: c.key }); }} />
+        <EncryptFolderDialog folder={encrypting?.name ?? null} initialPin={encrypting ? pins.get(encrypting.path) : undefined} fileCount={encrypting ? encrypting.count + ((encrypting as unknown as OdFolder).music?.length ?? 0) : 0}
+          onOpenChange={(o) => !o && setEncrypting(null)}
+          onEncrypt={async (pin) => { const f = encrypting; if (!f) return; await runEncrypt(f, pin); setUnlocked((u) => new Set([...u, f.path])); }} />
         <NewFolderDialog open={!!newIn} onOpenChange={(o) => !o && setNewIn(null)} onCreate={async (name) => { if (newIn) { await attempt(() => ops.createFolder(newIn, name), `Created ${name}`); setOpen((o) => new Set([...o, newIn.path])); } }} />
         <ConfirmTrash open={!!trashFolder} onOpenChange={(o) => !o && setTrashFolder(null)} what={`"${trashFolder?.name ?? ""}" and everything in it`} trashName={ops.trashName}
           onConfirm={() => { const f = trashFolder; if (f) void attempt(() => ops.deleteFolder(f), `Moved ${f.name} to ${ops.trashName}`).catch(() => {}); }} />

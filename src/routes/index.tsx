@@ -19,7 +19,8 @@ import type { TreeNode } from "@/lib/dedupe/sources";
 import type { OdFolder } from "@/lib/onedrive.functions";
 import { scanOneDrive, loadOneDriveTree } from "@/lib/dedupe/onedrive-source";
 import { removeFromTree, addFolderToTree, removeFolderFromTree, placeItemsInTree, moveFolderInTree } from "@/lib/dedupe/onedrive-tree";
-import { createPrivateFolder, listPrivateFolders, unlockPrivateFolder, resetPrivateFolderPin, resetPrivateFolderPinWithKey, createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems, renameOneDriveItems, restoreOneDriveItems } from "@/lib/onedrive.functions";
+import { encryptFolderFiles, loadEncryptedFolder } from "@/lib/vault-client";
+import { createPrivateFolder, listPrivateFolders, listEncryptedFolders, unlockPrivateFolder, resetPrivateFolderPin, resetPrivateFolderPinWithKey, createOneDriveFolder, moveOneDriveItems, copyOneDriveItems, trashOneDriveItems, renameOneDriveItems, restoreOneDriveItems } from "@/lib/onedrive.functions";
 import { updateItemsInTree } from "@/lib/dedupe/onedrive-tree";
 import type { SmartToolActions } from "@/components/app/SmartTools";
 import { placedItems } from "@/lib/smart-tools";
@@ -341,10 +342,12 @@ function Index() {
 
   // Applies a change to the open OneDrive tree everywhere it is kept (screen, session, saved copy).
   const [privateIds, setPrivateIds] = useState<Set<string>>(() => new Set());
+  const [encryptedIds, setEncryptedIds] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     if (source !== "onedrive" || !root) return;
     let live = true;
     listPrivateFolders().then((r) => { if (live) setPrivateIds(new Set(r.ids)); }).catch(() => {});
+    listEncryptedFolders().then((r) => { if (live) setEncryptedIds(new Set(r.ids)); }).catch(() => {});
     return () => { live = false; };
   }, [source, !!root]);
   const updateOdTree = async (change: (t: OdFolder) => OdFolder) => {
@@ -378,7 +381,22 @@ function Index() {
       const f = await createPrivateFolder({ data: { parentId: (parent as OdFolder).id, name, pin } });
       setPrivateIds((s) => new Set([...s, f.id]));
       await updateOdTree((t) => addFolderToTree(t, (parent as OdFolder).id, { id: f.id, name: f.name, private: true }));
-      return f.recoveryKey;
+      const folder: OdFolder = { id: f.id, name: f.name, path: `${parent.path}/${f.name}`, private: true, children: [], items: [], music: [], count: 0, total: 0 };
+      return { recoveryKey: f.recoveryKey, folder };
+    },
+    isEncrypted: (f) => encryptedIds.has((f as OdFolder).id),
+    encryptFolder: async (folder, pin, onProgress) => {
+      const f = folder as OdFolder;
+      const check = await unlockPrivateFolder({ data: { folderId: f.id, pin } });
+      if (!check.ok) throw new Error(check.triesLeft ? `Wrong PIN. ${check.triesLeft} tr${check.triesLeft === 1 ? "y" : "ies"} left.` : "Wrong PIN. Too many wrong tries — wait a few minutes.");
+      const r = await encryptFolderFiles(f.id, pin, [...f.items, ...(f.music ?? [])], onProgress);
+      setEncryptedIds((s) => new Set([...s, f.id]));
+      if (r.trashed.length) await updateOdTree((t) => removeFromTree(t, new Set(r.trashed)));
+      if (r.failed) throw new Error(`${r.failed} file${r.failed === 1 ? "" : "s"} couldn't be encrypted and stayed unchanged. Try Encrypt Folder again.`);
+    },
+    browseEncrypted: async (folder, pin) => {
+      const { files } = await loadEncryptedFolder((folder as OdFolder).id, pin);
+      return files.map(({ id, entry, url }) => ({ id, name: entry.name, kind: entry.kind, modified: entry.modified, size: entry.size, folderPath: folder.path, ...(entry.capturedAt !== undefined ? { capturedAt: entry.capturedAt } : {}), ...(entry.createdAt !== undefined ? { createdAt: entry.createdAt } : {}), thumb: entry.kind === "image" ? url : "", full: url }));
     },
     unlock: async (folder, pin) => (await unlockPrivateFolder({ data: { folderId: (folder as OdFolder).id, pin } })).ok,
     resetPin: async (folder, pin) => (await resetPrivateFolderPin({ data: { folderId: (folder as OdFolder).id, pin } })).recoveryKey,

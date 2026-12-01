@@ -1,4 +1,7 @@
 # Cloud Breeze roadmap
+- [x] Add optional AES private-folder encryption, creation prompt, right-click encryption, recoverable keys, protected playback and tests.
+- [x] PIN recovery (authenticator / recovery key) only for unencrypted private folders; encrypted folders refuse resets.
+- [x] Warn before encrypting: a forgotten PIN means the folder and all its media can never be opened.
 - [x] Show Settings only inside the app, not on the connection screen; verified hidden at entry and opening in the sample flow.
 - [x] Replace the logo and align the app name, favicon, and 192/512 installation icons; desktop/mobile preview verified.
 - [x] Add the public privacy policy with a home link and the publisher's public privacy email.

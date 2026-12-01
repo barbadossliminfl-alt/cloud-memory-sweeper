@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { graph, graphJson } from "./onedrive.server";
 import { AUDIO_EXTENSION } from "./media-library";
-import { assertPinResetAllowed, formatRecoveryKey, isValidPrivatePin, normalizeRecoveryKey } from "./private-vault";
+import type { VaultEncHeader } from "./vault-crypto";
+import { assertResettable, assertPinResetAllowed, formatRecoveryKey, isValidPrivatePin, normalizeRecoveryKey } from "./private-vault";
 
 export interface OdItem {
   id: string;
@@ -264,7 +265,7 @@ function sameHash(a: string, b: string) {
   for (let i = 0; i < Math.min(a.length, b.length); i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-type VaultFile = { v?: number; salt: string; hash: string; rsalt?: string; rhash?: string; fails?: number; lockedUntil?: number };
+type VaultFile = { v?: number; enc?: VaultEncHeader; salt: string; hash: string; rsalt?: string; rhash?: string; fails?: number; lockedUntil?: number };
 /** New PIN hash plus a fresh one-time recovery key; only salted hashes are stored. */
 async function freshSecrets(pin: string) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -363,8 +364,9 @@ export const resetPrivateFolderPin = createServerFn({ method: "POST" })
     const path = `/me/drive/items/${encodeURIComponent(data.folderId)}:/${VAULT_FILE}:/content`;
     const res = await graph(context.userId, path);
     if (!res.ok) { console.error(`Vault read for PIN reset failed [${res.status}]`); throw new Error("This folder isn't PIN-protected."); }
-    const current = (await res.json()) as { v?: number; salt?: string; hash?: string };
+    const current = (await res.json()) as { v?: number; salt?: string; hash?: string; enc?: unknown };
     if (!current.salt || !current.hash) throw new Error("This folder isn't PIN-protected.");
+    assertResettable(current);
 
     // A reset also clears wrong tries and any lockout, and replaces the recovery key.
     const { recoveryKey, fields } = await freshSecrets(data.pin);
@@ -389,6 +391,7 @@ export const resetPrivateFolderPinWithKey = createServerFn({ method: "POST" })
     const res = await graph(context.userId, path);
     if (!res.ok) { console.error(`Vault read for key reset failed [${res.status}]`); throw new Error("This folder isn't PIN-protected."); }
     const v = (await res.json()) as VaultFile;
+    assertResettable(v);
     if (!v.rsalt || !v.rhash) throw new Error("This folder has no recovery key yet. Use your authenticator app instead.");
     const now = Date.now();
     assertNotLocked(v, now);
@@ -405,4 +408,70 @@ export const resetPrivateFolderPinWithKey = createServerFn({ method: "POST" })
     const put = await graph(context.userId, path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ v: v.v ?? 1, ...fields }) });
     if (!put.ok) { console.error(`Vault key reset failed [${put.status}]`); throw new Error("Couldn't reset the PIN. Please try again."); }
     return { ok: true, recoveryKey };
+  });
+
+// ---------- AES-encrypted private folders ----------
+// Encryption and decryption happen in the browser with a key derived from the PIN; the server only stores ciphertext.
+const ENC_MARKER = ".cb-encrypted";
+const vaultPath = (id: string) => `/me/drive/items/${encodeURIComponent(id)}:/${VAULT_FILE}:/content`;
+const validFolder = (d: { folderId?: unknown }) => { if (typeof d?.folderId !== "string" || !ID.test(d.folderId)) throw new Error("Invalid folder"); };
+
+/** Ids of encrypted private folders. */
+export const listEncryptedFolders = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const res = await graph(context.userId, `/me/drive/root/search(q='${ENC_MARKER}')?$select=name,parentReference&$top=200`);
+    if (!res.ok) return { ids: [] as string[] };
+    const j = (await res.json()) as { value: { name: string; parentReference?: { id?: string } }[] };
+    return { ids: j.value.filter((v) => v.name === ENC_MARKER && v.parentReference?.id).map((v) => v.parentReference!.id!) };
+  });
+
+/** Encrypted manifest header (ciphertext only), or null for a folder that isn't encrypted yet. */
+export const getVaultEncryption = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { folderId: string }) => { validFolder(d); return d; })
+  .handler(async ({ data, context }) => {
+    const res = await graph(context.userId, vaultPath(data.folderId));
+    if (!res.ok) throw new Error("This folder isn't PIN-protected.");
+    const v = (await res.json()) as VaultFile;
+    return { enc: v.enc ?? null };
+  });
+
+/** Stores the updated encrypted manifest; encrypting also retires PIN recovery for the folder. */
+export const saveVaultEncryption = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { folderId: string; enc: VaultEncHeader }) => {
+    validFolder(d);
+    const e = d.enc as Partial<VaultEncHeader> | undefined;
+    const b = /^[A-Za-z0-9+/=]+$/;
+    if (!e || e.v !== 1 || typeof e.salt !== "string" || typeof e.iv !== "string" || typeof e.manifest !== "string" || !b.test(e.salt) || !b.test(e.iv) || !b.test(e.manifest) || e.manifest.length > 3_000_000) throw new Error("Invalid encryption data");
+    return { folderId: d.folderId, enc: { v: 1 as const, salt: e.salt, iv: e.iv, manifest: e.manifest } };
+  })
+  .handler(async ({ data, context }) => {
+    const res = await graph(context.userId, vaultPath(data.folderId));
+    if (!res.ok) throw new Error("This folder isn't PIN-protected.");
+    const { rsalt: _r, rhash: _h, ...v } = (await res.json()) as VaultFile;
+    if (v.enc && v.enc.salt !== data.enc.salt) throw new Error("This folder's encryption key can't be changed.");
+    const put = await graph(context.userId, vaultPath(data.folderId), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...v, enc: data.enc }) });
+    if (!put.ok) { console.error(`Vault encryption save failed [${put.status}]`); throw new Error("Couldn't save the encrypted folder. Try again."); }
+    if (!v.enc) await graph(context.userId, `/me/drive/items/${encodeURIComponent(data.folderId)}:/${ENC_MARKER}:/content`, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: "Cloud Breeze encrypted folder" });
+    return { ok: true };
+  });
+
+/** Opens an upload session for one encrypted file; the browser sends ciphertext straight to it. */
+export const createVaultUpload = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { folderId: string; name: string }) => {
+    validFolder(d);
+    if (typeof d.name !== "string" || !/^[a-f0-9-]{36}\.cbe$/.test(d.name)) throw new Error("Invalid name");
+    return d;
+  })
+  .handler(async ({ data, context }) => {
+    const res = await graph(context.userId, `/me/drive/items/${encodeURIComponent(data.folderId)}:/${data.name}:/createUploadSession`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": "fail" } }),
+    });
+    if (!res.ok) { console.error(`Upload session failed [${res.status}]: ${await res.text()}`); throw new Error(`Couldn't start the upload [${res.status}]`); }
+    const { uploadUrl } = (await res.json()) as { uploadUrl?: string };
+    if (!uploadUrl || !/^https:\/\/[\w.-]+\.(microsoft|sharepoint|live|1drv|onedrive)\.(com|net)\//.test(uploadUrl)) throw new Error("Couldn't start the upload.");
+    return { uploadUrl };
   });

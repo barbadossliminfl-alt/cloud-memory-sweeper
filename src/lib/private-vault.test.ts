@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertPinResetAllowed, formatRecoveryKey, isValidPrivatePin, normalizeRecoveryKey } from "./private-vault";
+import { assertResettable, assertPinResetAllowed, formatRecoveryKey, isValidPrivatePin, normalizeRecoveryKey } from "./private-vault";
 
 describe("private-folder PIN reset", () => {
   it("allows a reset only after two-step verification reaches AAL2", () => {
@@ -36,5 +36,14 @@ describe("private-folder recovery key", () => {
     expect(normalizeRecoveryKey("123456")).toBeNull();
     expect(normalizeRecoveryKey("CB-0000-0000-0000-000U")).toBeNull();
     expect(normalizeRecoveryKey(null)).toBeNull();
+  });
+});
+
+describe("encrypted folder PIN recovery", () => {
+  it("refuses PIN reset for encrypted folders", () => {
+    expect(() => assertResettable({ enc: { v: 1 } })).toThrow(/can't be reset/);
+  });
+  it("allows PIN reset for unencrypted folders", () => {
+    expect(() => assertResettable({})).not.toThrow();
   });
 });

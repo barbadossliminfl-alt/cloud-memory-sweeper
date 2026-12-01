@@ -31,3 +31,8 @@ export function normalizeRecoveryKey(input: unknown): string | null {
   s = s.replace(/O/g, "0").replace(/[IL]/g, "1");
   return s.length === 16 && [...s].every((c) => RK_ALPHABET.includes(c)) ? s : null;
 }
+
+/** Encrypted folders have no PIN recovery: the PIN is the only way to derive their AES key. */
+export function assertResettable(vault: { enc?: unknown } | null | undefined): void {
+  if (vault?.enc) throw new Error("This folder is encrypted. Its PIN can't be reset — without the PIN the files can't be opened.");
+}
