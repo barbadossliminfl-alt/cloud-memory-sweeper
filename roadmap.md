@@ -1,6 +1,7 @@
 # Cloud Breeze roadmap
 - [x] Replace the logo and align the app name, favicon, and 192/512 installation icons; desktop/mobile preview verified.
-- [ ] Finalize the public privacy policy: page and home link added and verified; awaiting the publisher's public privacy contact. A published URL is still needed for Store submission.
+- [x] Add the public privacy policy with a home link and the publisher's public privacy email.
+- [ ] Publish the app to provide a permanent privacy policy URL for Store submission — awaiting the owner's publication request.
 - [x] Add a Sort button to the file manager edit card: file name A–Z / Z–A and date & time newest / oldest, plus Automatic; Entire Library keeps month pages newest first while ordering files inside each month; 118 tests passed, typecheck clean, build OK. Live OneDrive sort not exercised: needs the owner's sign-in.
 - [x] Automatically order folder media by original date and timestamp (newest first), or numerical filename order when all filenames are numbers; retain Entire Library month ordering.
 - [x] Keep the File Management edit bar visible while scrolling; compact single-row actions with horizontal scrolling on narrow screens. Six regression tests passed; phone and desktop scroll checks passed.
