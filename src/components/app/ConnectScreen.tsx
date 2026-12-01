@@ -7,9 +7,6 @@ export function ConnectScreen({ onPick, onDemo, connected, accountEmail }: { onP
   return (
     <div className="mx-auto max-w-5xl px-6 pb-20 pt-16">
       <div className="animate-rise text-center">
-        <div className="mx-auto mb-6 inline-flex items-center gap-2 rounded-full glass px-4 py-1.5 text-xs text-muted-foreground">
-          <Sparkles className="size-3.5 text-primary" /> Finds exact copies and look-alikes
-        </div>
         <h1 className="text-5xl font-bold md:text-6xl">
           Clear the clutter.<br /><span className="text-gradient">Keep the best shot.</span>
         </h1>
